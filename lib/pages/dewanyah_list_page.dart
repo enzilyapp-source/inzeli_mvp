@@ -1,3 +1,6 @@
+import '../widgets/home_game_controls.dart';
+import '../widgets/game_scope_choices.dart';
+import '../widgets/dewanyah_dashboard_card.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -28,10 +31,12 @@ Color _dewColor(dynamic value, Color fallback) {
 class DewanyahListPage extends StatefulWidget {
   final AppState app;
   final String? initialGameId;
+  final bool embedded;
   const DewanyahListPage({
     super.key,
     required this.app,
     this.initialGameId,
+    this.embedded = false,
   });
 
   @override
@@ -51,6 +56,7 @@ class _DewanyahListPageState extends State<DewanyahListPage> {
   int _lastPendingTotal = -1;
   bool _showMoreDewanyahs = false;
   bool _showRequestForm = false;
+  bool _showBoards = false;
   bool _requestLockLocation = false;
   bool _submittingRequest = false;
   int _requestRadiusMeters = 100;
@@ -1150,40 +1156,22 @@ class _DewanyahListPageState extends State<DewanyahListPage> {
     );
   }
 
-  Widget _buildDewanyahGrid(List<Map<String, dynamic>> dews) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final columns = width < 360 ? 2 : (width < 620 ? 3 : 4);
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: dews.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            childAspectRatio: 0.82,
-          ),
-          itemBuilder: (_, index) {
-            final dew = dews[index];
-            final id = _dewId(dew);
-            final pendingCount = _pendingByDew[id] ?? 0;
-            return _DewanyahTile(
-              name: _dewName(dew),
-              primary: _dewColor(dew['themePrimary'], const Color(0xFF304A5D)),
-              accent: _dewColor(dew['themeAccent'], const Color(0xFFE49A2C)),
-              imageUrl: _imageUrl(dew),
-              isMine: _isMineOrJoined(dew),
-              pendingCount: pendingCount,
-              status: dew['status']?.toString(),
-              onTap: () => _openDewanyahSheet(dew),
-            );
-          },
-        );
-      },
-    );
-  }
+  Widget _buildDewanyahGrid(List<Map<String, dynamic>> dews) => Column(
+          children: dews.map((dew) {
+        final id = _dewId(dew);
+        return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _DewanyahTile(
+                name: _dewName(dew),
+                primary:
+                    _dewColor(dew['themePrimary'], const Color(0xFF173E4F)),
+                accent: _dewColor(dew['themeAccent'], const Color(0xFFE49A2C)),
+                imageUrl: _imageUrl(dew),
+                isMine: _isMineOrJoined(dew),
+                pendingCount: _pendingByDew[id] ?? 0,
+                status: dew['status']?.toString(),
+                onTap: () => _openDewanyahSheet(dew)));
+      }).toList());
 
   Widget _buildBoardCarouselSection(List<Map<String, dynamic>> list) {
     final specs = _dewBoardSpecs(list);
@@ -1525,17 +1513,37 @@ class _DewanyahListPageState extends State<DewanyahListPage> {
     _requestGameId = currentGame;
 
     if (!_showRequestForm) {
-      return SizedBox(
-        width: double.infinity,
-        child: PrimaryPillButton(
-          onPressed: () => setState(() => _showRequestForm = true),
-          icon: Icons.add_home_work_outlined,
-          label: 'طلب ديوانية',
-          maxWidth: 240,
-          minHeight: 66,
-          fontSize: 18,
-        ),
-      );
+      return Center(
+          child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                      onPressed: () => setState(() => _showRequestForm = true),
+                      style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFE3EFF9),
+                          foregroundColor: const Color(0xFFD68A1F),
+                          minimumSize: const Size(0, 68),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 24, vertical: 14),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(26))),
+                      child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const ScopeChoiceArt(slot: 2, width: 34),
+                            const SizedBox(width: 12),
+                            Flexible(
+                                child: Text(
+                                    widget.app.tr(
+                                        ar: 'طلب ديوانية',
+                                        en: 'Request a dewanyah'),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                        fontSize: 19,
+                                        fontWeight: FontWeight.w900))),
+                          ])))));
     }
 
     return Card(
@@ -1546,7 +1554,7 @@ class _DewanyahListPageState extends State<DewanyahListPage> {
           children: [
             Row(
               children: [
-                const Icon(Icons.add_home_work_outlined),
+                const ScopeChoiceArt(slot: 2, width: 28),
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
@@ -1644,104 +1652,160 @@ class _DewanyahListPageState extends State<DewanyahListPage> {
     final filterLabel = (_filterGameId?.trim().isNotEmpty ?? false)
         ? widget.app.gameLabel(_filterGameId!)
         : null;
-    final pageSurface = Theme.of(context).scaffoldBackgroundColor;
     return Scaffold(
-      backgroundColor: const Color(0xFF1F2B40),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1F2B40),
-        surfaceTintColor: Colors.transparent,
-        title: Text(filterLabel == null ? 'الدواوين' : 'دواوين $filterLabel'),
-        actions: [
-          IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh)),
-        ],
-      ),
-      body: Container(
-        color: pageSurface,
-        child: FutureBuilder<List<Map<String, dynamic>>>(
-          future: _future,
-          builder: (context, snap) {
-            if (snap.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snap.hasError) {
-              return Center(child: Text('فشل تحميل الدواوين: ${snap.error}'));
-            }
+      backgroundColor: Colors.transparent,
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              backgroundColor: const Color(0xFF1F2B40),
+              surfaceTintColor: Colors.transparent,
+              title: Text(
+                  filterLabel == null ? 'الدواوين' : 'دواوين $filterLabel'),
+              actions: [
+                IconButton(
+                    onPressed: _refresh, icon: const Icon(Icons.refresh)),
+              ],
+            ),
+      body: Directionality(
+          textDirection:
+              widget.app.isEnglish ? TextDirection.ltr : TextDirection.rtl,
+          child: Container(
+            decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF103D4B), Color(0xFF081D2E)])),
+            child: FutureBuilder<List<Map<String, dynamic>>>(
+              future: _future,
+              builder: (context, snap) {
+                if (snap.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snap.hasError) {
+                  return Center(
+                      child: Text('فشل تحميل الدواوين: ${snap.error}'));
+                }
 
-            final list = _mergeLocalOwned(snap.data ?? const []);
-            final myDewanyahs = <Map<String, dynamic>>[];
-            final discoverDewanyahs = <Map<String, dynamic>>[];
-            for (final dew in list) {
-              if (!_matchesFilter(dew)) continue;
-              if (_isMineOrJoined(dew)) {
-                myDewanyahs.add(dew);
-              } else {
-                discoverDewanyahs.add(dew);
-              }
-            }
+                final list = _mergeLocalOwned(snap.data ?? const []);
+                final myDewanyahs = <Map<String, dynamic>>[];
+                final discoverDewanyahs = <Map<String, dynamic>>[];
+                for (final dew in list) {
+                  if (!_matchesFilter(dew)) continue;
+                  if (_isMineOrJoined(dew)) {
+                    myDewanyahs.add(dew);
+                  } else {
+                    discoverDewanyahs.add(dew);
+                  }
+                }
 
-            return RefreshIndicator(
-              onRefresh: _refresh,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                children: [
-                  if (filterLabel != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'يعرض لك الدواوين المرتبطة بلعبة $filterLabel',
-                      style: TextStyle(
-                        color: onSurface.withValues(alpha: 0.7),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  if (filterLabel == null) const SizedBox(height: 6),
-                  const _SectionTitle(
-                    title: 'دواويني',
-                    icon: Icons.home_work_outlined,
-                  ),
-                  const SizedBox(height: 10),
-                  if (myDewanyahs.isEmpty)
-                    const _PanelMessage(
-                      icon: Icons.groups_2_outlined,
-                      title: 'ما عندك ديوانية مفعلة',
-                      text: 'انضم لديوانية أو ارسل طلب ديوانية من الزر تحت.',
-                    )
-                  else
-                    _buildDewanyahGrid(myDewanyahs),
-                  if (discoverDewanyahs.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    OutlinedButton.icon(
-                      onPressed: () => setState(
-                        () => _showMoreDewanyahs = !_showMoreDewanyahs,
-                      ),
-                      icon: Icon(
-                        _showMoreDewanyahs
-                            ? Icons.keyboard_arrow_up
-                            : Icons.keyboard_arrow_down,
-                      ),
-                      label: Text(
-                        _showMoreDewanyahs
-                            ? 'إخفاء الدواوين'
-                            : 'اكتشف دواوين أكثر',
-                      ),
-                    ),
-                    if (_showMoreDewanyahs) ...[
-                      const SizedBox(height: 10),
-                      _buildDewanyahGrid(discoverDewanyahs),
+                return RefreshIndicator(
+                  onRefresh: _refresh,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    children: [
+                      if (filterLabel != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'يعرض لك الدواوين المرتبطة بلعبة $filterLabel',
+                          style: TextStyle(
+                            color: onSurface.withValues(alpha: 0.7),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      Stack(alignment: Alignment.center, children: [
+                        Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 44),
+                            child: Column(children: [
+                              const Icon(Icons.groups_3_outlined,
+                                  color: Color(0xFFF5AE42), size: 25),
+                              GameSectionHeading(widget.app
+                                  .tr(ar: 'الدواوين', en: 'Dewanyahs'))
+                            ])),
+                        Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: IconButton.filledTonal(
+                                onPressed: _refresh,
+                                tooltip: 'تحديث',
+                                icon: const Icon(Icons.refresh))),
+                      ]),
+                      if (myDewanyahs.isEmpty) ...[
+                        DewanyahDashboardCard(
+                            icon: Icons.groups_2_outlined,
+                            title: 'ما عندك ديوانية مفعلة',
+                            subtitle:
+                                'انضم لديوانية أو ارسل طلب ديوانية من الزر تحت.'),
+                        const SizedBox(height: 12),
+                      ],
+                      DewanyahDashboardCard(
+                          key: const ValueKey('dew-board-toggle'),
+                          icon: Icons.bar_chart_outlined,
+                          title: 'لوحة الديوانيات',
+                          subtitle: _dewBoardSpecs(list).isEmpty
+                              ? 'تظهر اللوحات لما تتفعل أول ديوانية.'
+                              : (_showBoards
+                                  ? 'إخفاء ترتيب الديوانيات'
+                                  : 'عرض ترتيب لاعبي الديوانيات'),
+                          onTap: _dewBoardSpecs(list).isEmpty
+                              ? null
+                              : () =>
+                                  setState(() => _showBoards = !_showBoards)),
+                      if (_showBoards) ...[
+                        const SizedBox(height: 12),
+                        _buildBoardCarouselSection(list)
+                      ],
+                      if (myDewanyahs.isNotEmpty) ...[
+                        const SizedBox(height: 22),
+                        Wrap(
+                            spacing: 10,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              const Icon(Icons.circle,
+                                  color: Color(0xFF32BE70), size: 10),
+                              Text(
+                                  widget.app
+                                      .tr(ar: 'دواويني', en: 'My dewanyahs'),
+                                  style: const TextStyle(
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white)),
+                            ]),
+                        const SizedBox(height: 12),
+                        _buildDewanyahGrid(myDewanyahs),
+                      ],
+                      if (discoverDewanyahs.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        OutlinedButton.icon(
+                          onPressed: () => setState(
+                            () => _showMoreDewanyahs = !_showMoreDewanyahs,
+                          ),
+                          icon: Icon(
+                            _showMoreDewanyahs
+                                ? Icons.keyboard_arrow_up
+                                : Icons.keyboard_arrow_down,
+                          ),
+                          label: Text(
+                            _showMoreDewanyahs
+                                ? 'إخفاء الدواوين'
+                                : 'اكتشف دواوين أكثر',
+                          ),
+                        ),
+                        if (_showMoreDewanyahs) ...[
+                          const SizedBox(height: 10),
+                          _buildDewanyahGrid(discoverDewanyahs),
+                        ],
+                      ],
+                      const SizedBox(height: 24),
+                      _buildRequestSection(),
                     ],
-                  ],
-                  const SizedBox(height: 16),
-                  _buildBoardCarouselSection(list),
-                  const SizedBox(height: 14),
-                  _buildRequestSection(),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
+                  ),
+                );
+              },
+            ),
+          )),
     );
   }
 }
@@ -1772,8 +1836,9 @@ class _BoardDots extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (count <= 1) return const SizedBox.shrink();
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      runSpacing: 6,
       children: List.generate(count, (i) {
         final active = i == current;
         return Container(
@@ -1838,67 +1903,75 @@ class _DewanyahTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pending = status == 'pending';
-    return Card(
-      color: Color.alphaBlend(
-          primary.withValues(alpha: 0.3), const Color(0xFF1C273B)),
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: accent, width: 2)),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (imageUrl != null)
-                    Image.network(
-                      imageUrl!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          _DewanyahFallback(primary: primary, accent: accent),
-                    )
-                  else
-                    _DewanyahFallback(primary: primary, accent: accent),
-                  PositionedDirectional(
-                    top: 8,
-                    end: 8,
-                    child: _TileBadge(
-                      label: pending
-                          ? 'قيد المراجعة'
-                          : (isMine ? 'دواويني' : 'اكتشاف'),
-                      highlighted: isMine || pending,
-                    ),
-                  ),
-                  if (pendingCount > 0)
-                    PositionedDirectional(
-                      top: 8,
-                      start: 8,
-                      child: _OwnerPendingPill(count: pendingCount),
-                    ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 9, 8, 10),
-              child: Text(
-                name,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w900,
-                  height: 1.15,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    return Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+            decoration: BoxDecoration(
+                gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color.alphaBlend(primary.withValues(alpha: .4),
+                          const Color(0xFF173544)),
+                      const Color(0xFF0E2537)
+                    ]),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: accent, width: isMine ? 1.8 : 1)),
+            child: InkWell(
+                onTap: onTap,
+                child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(textDirection: TextDirection.ltr, children: [
+                      ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: SizedBox(
+                              width: 74,
+                              height: 78,
+                              child: imageUrl != null
+                                  ? Image.network(imageUrl!,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) =>
+                                          _DewanyahFallback(
+                                              primary: primary, accent: accent))
+                                  : _DewanyahFallback(
+                                      primary: primary, accent: accent))),
+                      const SizedBox(width: 14),
+                      Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                            Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: _TileBadge(
+                                    label: pending
+                                        ? 'قيد المراجعة'
+                                        : (isMine ? 'مفعلة' : 'اكتشاف'),
+                                    highlighted: isMine || pending)),
+                            const SizedBox(height: 7),
+                            Text(name,
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 18)),
+                            const SizedBox(height: 5),
+                            Text(
+                                pending
+                                    ? 'طلبك قيد المراجعة'
+                                    : (isMine ? 'عضو' : 'عرض الديوانية'),
+                                style: const TextStyle(
+                                    color: Color(0xFFB0C1CA), fontSize: 13)),
+                            if (pendingCount > 0)
+                              Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child:
+                                      _OwnerPendingPill(count: pendingCount)),
+                          ])),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.chevron_left, color: Colors.white),
+                    ])))));
   }
 }
 

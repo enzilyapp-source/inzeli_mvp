@@ -581,14 +581,14 @@ class _HomePageState extends State<HomePage> {
     final app = widget.app;
     final isAndroid = Theme.of(context).platform == TargetPlatform.android;
     final width = MediaQuery.sizeOf(context).width;
-    final headerPadding = isAndroid && width < 360 ? 10.0 : 16.0;
-    final pagePadding = isAndroid && width < 360 ? 4.0 : 8.0;
+    final headerPadding = width < 360 ? 10.0 : 16.0;
+    final pagePadding = width < 360 ? 4.0 : 8.0;
 
     // ترتيب التبّات من اليمين لليسار: الرئيسية، الألعاب، دواوين، سبونسرات، ملفي.
     final pages = [
       LeaderboardHubPage(key: const ValueKey('lb-regular'), app: app),
       GamesPage(app: app, embedded: true),
-      DewanyahListPage(app: app),
+      DewanyahListPage(app: app, embedded: true),
       SponsorPage(app: app, embedded: true),
       ProfilePage(app: app), // الملف آخر أيقونة (يمين)
     ];
@@ -600,34 +600,43 @@ class _HomePageState extends State<HomePage> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Color(0xFF34677A), // lighter top
-              Color(0xFF232E4A), // darker bottom
+              Color(0xFF155061), // teal light above the existing navy palette
+              Color(0xFF0B1D33), // navy base
             ],
           ),
         ),
         child: SafeArea(
           bottom: !isAndroid,
-          child: Column(
-            children: [
-              const SizedBox(height: 6),
-              if (_index != 4) ...[
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: headerPadding),
-                  child: _TopProfileCard(
-                    app: app,
-                    onTap: () => setState(() => _index = 4),
-                  ),
-                ),
-                const SizedBox(height: 4),
-              ],
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: pagePadding),
-                  child: pages[_index],
-                ),
-              ),
-            ],
-          ),
+          child: LayoutBuilder(
+              builder: (context, pane) => Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 960),
+                      child: Column(
+                        children: [
+                          const SizedBox(height: 6),
+                          if (_index != 4) ...[
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                  horizontal: headerPadding),
+                              child: _TopProfileCard(
+                                app: app,
+                                compact: pane.maxHeight < 620,
+                                onTap: () => setState(() => _index = 4),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                          ],
+                          Expanded(
+                            child: Padding(
+                              key: const ValueKey('home-tab-content'),
+                              padding:
+                                  EdgeInsets.symmetric(horizontal: pagePadding),
+                              child: pages[_index],
+                            ),
+                          ),
+                        ],
+                      )))),
         ),
       ),
       bottomNavigationBar: Directionality(
@@ -635,7 +644,9 @@ class _HomePageState extends State<HomePage> {
         child: NavigationBar(
           height: isAndroid ? (width < 360 ? 70 : 74) : null,
           labelBehavior:
-              isAndroid ? NavigationDestinationLabelBehavior.alwaysShow : null,
+              width < 360 || MediaQuery.textScalerOf(context).scale(1) > 1.3
+                  ? NavigationDestinationLabelBehavior.onlyShowSelected
+                  : NavigationDestinationLabelBehavior.alwaysShow,
           selectedIndex: _index,
           onDestinationSelected: (i) => setState(() => _index = i),
           destinations: [
@@ -675,7 +686,8 @@ class _HomePageState extends State<HomePage> {
 class _TopProfileCard extends StatelessWidget {
   final AppState app;
   final VoidCallback? onTap;
-  const _TopProfileCard({required this.app, this.onTap});
+  final bool compact;
+  const _TopProfileCard({required this.app, this.onTap, this.compact = false});
 
   @override
   Widget build(BuildContext context) {
@@ -692,7 +704,7 @@ class _TopProfileCard extends StatelessWidget {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final veryCompact = isAndroid && screenWidth < 360;
     final compact = screenWidth < 430;
-    final cardHeight = isAndroid
+    final baseCardHeight = isAndroid
         ? (veryCompact ? 144.0 : (compact ? 152.0 : 164.0))
         : (compact ? 156.0 : 164.0);
     final avatarRadius = isAndroid
@@ -701,6 +713,14 @@ class _TopProfileCard extends StatelessWidget {
     final avatarFrameSize = isAndroid
         ? (veryCompact ? 86.0 : (compact ? 94.0 : 102.0))
         : (compact ? 98.0 : 102.0);
+    final textScale = MediaQuery.textScalerOf(context);
+    final cardHeight = math.max(
+        baseCardHeight,
+        avatarFrameSize +
+            6 +
+            textScale.scale(18) * 1.4 +
+            textScale.scale(12) * 1.4 +
+            48);
     final badgeLift = isAndroid
         ? (veryCompact ? -18.0 : (compact ? -20.0 : -20.0))
         : (compact ? -22.0 : -20.0);
@@ -726,6 +746,61 @@ class _TopProfileCard extends StatelessWidget {
       } catch (_) {}
     }
 
+    if (this.compact) {
+      return ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: CustomPaint(
+              painter: rankIdentityForBanner(app.cardId) != null
+                  ? RankBannerPainter(rankIdentityForBanner(app.cardId)!)
+                  : null,
+              child: Material(
+                  color: rankIdentityForBanner(app.cardId) == null
+                      ? cardColor
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(22),
+                  child: InkWell(
+                    onTap: onTap,
+                    borderRadius: BorderRadius.circular(22),
+                    child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Row(children: [
+                          buildAvatarThemeWidget(
+                              themeId: app.themeId,
+                              size: 48,
+                              animate: false,
+                              child: CircleAvatar(
+                                  backgroundColor: const Color(0xFF273347),
+                                  backgroundImage: avatarImage,
+                                  child: avatarImage == null
+                                      ? Text(name.isEmpty
+                                          ? '؟'
+                                          : name.characters.first)
+                                      : null)),
+                          const SizedBox(width: 10),
+                          Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                Text(name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 16)),
+                                Text(getRankData(rankVisual).arabic,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        color: Colors.white70, fontSize: 12)),
+                              ])),
+                          RankMedal(threshold: rankThreshold, size: 25),
+                          _NotificationBell(
+                              count: app.unreadNotificationCount,
+                              onTap: () => _openNotifications(context, app)),
+                        ])),
+                  ))));
+    }
     return InkWell(
       borderRadius: BorderRadius.circular(24),
       onTap: onTap,
@@ -733,6 +808,7 @@ class _TopProfileCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
+            key: const ValueKey('home-player-card'),
             height: cardHeight,
             decoration: BoxDecoration(
               color: cardColor,

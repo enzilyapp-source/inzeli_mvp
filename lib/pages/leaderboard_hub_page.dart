@@ -1,3 +1,6 @@
+import '../widgets/game_scope_choices.dart';
+import '../widgets/home_game_controls.dart';
+import '../widgets/responsive_catalog_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../state.dart';
@@ -61,18 +64,6 @@ const Map<String, String> _quickGameSvgAssetById = <String, String>{
   'طاوله': 'lib/assets/games_svg/games-22.svg',
   'اونو': 'lib/assets/games_svg/games-13.svg',
   'جاكارو': 'lib/assets/games_svg/games-23.svg',
-};
-
-const Map<String, String> _quickCategoryIconPngById = <String, String>{
-  'رياضة': 'lib/assets/category_icons/sports.png',
-  'ألعاب شعبية': 'lib/assets/category_icons/popular.png',
-  'جنجفة': 'lib/assets/category_icons/cards.png',
-};
-
-const Map<String, String> _quickCategoryDisplayArabic = <String, String>{
-  'رياضة': 'ريــــاضة',
-  'ألعاب شعبية': 'ألعــــاب شعبية',
-  'جنجفة': 'جنجـــــــفه',
 };
 
 class LeaderboardHubPage extends StatefulWidget {
@@ -831,48 +822,59 @@ class _LeaderboardHubPageState extends State<LeaderboardHubPage> {
   }
 
   Widget _buildQuickHomeBar() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isAndroid = Theme.of(context).platform == TargetPlatform.android;
-        final narrow = isAndroid && constraints.maxWidth < 330;
-        final minHeight = narrow ? 64.0 : 76.0;
-        final fontSize = narrow ? 18.0 : 20.0;
-        final startButton = PrimaryPillButton(
-          onPressed: () => _openQuickGamePicker(join: false),
+    return LayoutBuilder(builder: (context, box) {
+      final start = RoomActionCard(
+          textDirection:
+              widget.app.isEnglish ? TextDirection.ltr : TextDirection.rtl,
+          key: const ValueKey('home-create-room'),
+          primary: true,
+          title: widget.app.tr(ar: 'إنزلي', en: 'Start'),
+          subtitle: widget.app.tr(
+              ar: 'ابدأ لعبة جديدة مع أصدقائك',
+              en: 'Start a game with friends'),
           icon: Icons.add_box_outlined,
-          label: widget.app.tr(ar: 'إنــــزّلــــي', en: 'Start'),
-          maxWidth: double.infinity,
-          minHeight: minHeight,
-          fontSize: fontSize,
-        );
-        final joinButton = PrimaryPillButton(
-          onPressed: _scanAndJoinFromHome,
+          onTap: () => _openQuickGamePicker(join: false));
+      final join = RoomActionCard(
+          textDirection:
+              widget.app.isEnglish ? TextDirection.ltr : TextDirection.rtl,
+          key: const ValueKey('home-join-room'),
+          title: widget.app.tr(ar: 'شرّف', en: 'Join'),
+          subtitle: widget.app.tr(
+              ar: 'أدخل رمز الغرفة أو امسح QR',
+              en: 'Enter a room code or scan QR'),
           icon: Icons.qr_code_scanner,
-          label: widget.app.tr(ar: 'شرّف', en: 'Join'),
-          maxWidth: double.infinity,
-          minHeight: minHeight,
-          fontSize: fontSize,
-        );
-        if (narrow) {
-          return Column(
-            children: [
-              SizedBox(width: double.infinity, child: startButton),
-              const SizedBox(height: 10),
-              SizedBox(width: double.infinity, child: joinButton),
-            ],
-          );
-        }
-        return Row(
-          textDirection: TextDirection.rtl,
-          children: [
-            Expanded(child: startButton),
-            const SizedBox(width: 10),
-            Expanded(child: joinButton),
-          ],
-        );
-      },
-    );
+          onTap: _scanAndJoinFromHome);
+      if (box.maxWidth >= 680 &&
+          MediaQuery.textScalerOf(context).scale(1) <= 1.3) {
+        return Row(children: [
+          Expanded(child: start),
+          const SizedBox(width: 12),
+          Expanded(child: join)
+        ]);
+      }
+      return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [start, const SizedBox(height: 12), join]);
+    });
   }
+
+  Widget _buildHomeCategories() =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        GameSectionHeading(
+            widget.app.tr(ar: 'فئات الألعاب', en: 'Game categories')),
+        GameCategoryStrip(
+            app: widget.app,
+            categories: _categories,
+            selected: _homeSelectedCategoryId,
+            onSelected: (category) {
+              setState(() {
+                _homeSelectedCategoryId = category;
+                _homeSelectedGameId = null;
+              });
+              _openQuickGamePicker(join: false);
+            }),
+        const SizedBox(height: 20),
+      ]);
 
   Widget _buildCurrentRoomSection() {
     final code = widget.app.roomCode;
@@ -1006,7 +1008,9 @@ class _LeaderboardHubPageState extends State<LeaderboardHubPage> {
 
     return games.map((g) {
       return _BoardSpec(
-        title: 'Top Players • ${app.gameLabel(g)}',
+        title: app.tr(
+            ar: 'الترتيب • ${app.gameLabel(g)}',
+            en: 'Top players • ${app.gameLabel(g)}'),
         gameId: g,
         displayGameLabel: app.gameLabel(g),
         prize: null,
@@ -1244,8 +1248,35 @@ class _LeaderboardHubPageState extends State<LeaderboardHubPage> {
       children: [
         _buildCurrentRoomSection(),
         _buildQuickHomeBar(),
+        if (tab == 0) _buildHomeCategories(),
         const SizedBox(height: 10),
         if (tab == 0) ...[
+          Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    Text(app.tr(ar: 'أفضل اللاعبين', en: 'Top players'),
+                        style: const TextStyle(
+                            fontSize: 22,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900)),
+                    OutlinedButton.icon(
+                        onPressed: regularSpecs.isEmpty
+                            ? null
+                            : () => _openBoardDetail(regularSpecs,
+                                _regularPage.clamp(0, regularSpecs.length - 1)),
+                        icon: const Icon(Icons.emoji_events_outlined, size: 18),
+                        label: Text(
+                            app.tr(ar: 'عرض الترتيب', en: 'View rankings')),
+                        style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFFFB329),
+                            side: const BorderSide(color: Color(0xFFE49A2C)),
+                            shape: const StadiumBorder())),
+                  ])),
           _LeaderboardPager(
             controller: _regularPager,
             current: _regularPage,
@@ -1442,20 +1473,11 @@ class _LeaderboardHubPageState extends State<LeaderboardHubPage> {
   Widget _buildHubDewanyahGrid(List<Map<String, dynamic>> dews) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isAndroid = Theme.of(context).platform == TargetPlatform.android;
-        final width = constraints.maxWidth;
-        final columns =
-            isAndroid ? (width < 360 ? 2 : (width < 620 ? 3 : 4)) : 3;
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
+        return ResponsiveCatalogGrid(
           itemCount: dews.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            childAspectRatio: 0.82,
-          ),
+          minTileWidth: 132,
+          minTileHeight: 150,
+          aspectRatio: .82,
           itemBuilder: (_, index) {
             final dew = dews[index];
             return _HubDewanyahTile(
@@ -1626,7 +1648,7 @@ class _LeaderboardPager extends StatelessWidget {
     return Column(
       children: [
         SizedBox(
-          height: 440,
+          height: (MediaQuery.sizeOf(context).height * .55).clamp(260.0, 440.0),
           child: PageView.builder(
             controller: controller,
             onPageChanged: onPageChanged,
@@ -2216,14 +2238,12 @@ class _QuickGamePickerPage extends StatefulWidget {
 }
 
 class _QuickGamePickerPageState extends State<_QuickGamePickerPage> {
-  late final PageController _categoryPager;
   late String _selectedCategoryId;
   String? _selectedGameId;
 
   @override
   void initState() {
     super.initState();
-    _categoryPager = PageController(viewportFraction: 0.8);
     _selectedCategoryId = widget.categories.contains(widget.initialCategoryId)
         ? widget.initialCategoryId
         : (widget.categories.isNotEmpty ? widget.categories.first : '');
@@ -2232,31 +2252,10 @@ class _QuickGamePickerPageState extends State<_QuickGamePickerPage> {
         ? widget.initialGameId
         : null;
     _selectedGameId ??= initialGames.isNotEmpty ? initialGames.first : null;
-    final initialIndex = widget.categories.indexOf(_selectedCategoryId);
-    if (initialIndex > 0) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_categoryPager.hasClients) {
-          _categoryPager.jumpToPage(initialIndex);
-        }
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _categoryPager.dispose();
-    super.dispose();
   }
 
   List<String> get _gamesForCurrentCategory => List<String>.from(
       widget.gamesByCategory[_selectedCategoryId] ?? const []);
-
-  String _categoryLabel(String categoryId) {
-    final base = widget.app.categoryLabel(categoryId);
-    return _quickCategoryDisplayArabic[base] ??
-        _quickCategoryDisplayArabic[categoryId] ??
-        base;
-  }
 
   void _selectCategory(String categoryId) {
     final nextGames =
@@ -2274,7 +2273,7 @@ class _QuickGamePickerPageState extends State<_QuickGamePickerPage> {
     final games = _gamesForCurrentCategory;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.join ? 'شرّف بأي لعبة' : 'إنزلي بأي لعبة'),
+        title: Text(widget.join ? 'الانضمام لغرفة' : 'اختيار اللعبة'),
       ),
       body: SafeArea(
         child: Directionality(
@@ -2294,97 +2293,26 @@ class _QuickGamePickerPageState extends State<_QuickGamePickerPage> {
                 ),
               ),
               const SizedBox(height: 14),
-              SizedBox(
-                height: 148,
-                child: PageView.builder(
-                  controller: _categoryPager,
-                  itemCount: widget.categories.length,
-                  onPageChanged: (index) =>
-                      _selectCategory(widget.categories[index]),
-                  itemBuilder: (_, index) {
-                    final categoryId = widget.categories[index];
-                    return GestureDetector(
-                      onTap: () => _selectCategory(categoryId),
-                      child: _QuickCategoryCard(
-                        title: _categoryLabel(categoryId),
-                        iconAsset: _quickCategoryIconPngById[categoryId],
-                        isSelected: categoryId == _selectedCategoryId,
-                      ),
-                    );
-                  },
-                ),
-              ),
-              if (widget.categories.length > 1) ...[
-                const SizedBox(height: 6),
-                _Dots(
-                  count: widget.categories.length,
-                  current: widget.categories.indexOf(_selectedCategoryId),
-                ),
-              ],
-              const SizedBox(height: 18),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(18),
-                  border:
-                      Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      'المستوى: ${widget.app.categoryLabel(_selectedCategoryId)}',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.75),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _selectedGameId == null
-                          ? 'ما فيه ألعاب بهذا المستوى'
-                          : widget.app.gameLabel(_selectedGameId!),
-                      style: const TextStyle(
-                        color: Color(0xFFE49A2C),
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
+              GameCategoryStrip(
+                  app: widget.app,
+                  categories: widget.categories,
+                  selected: _selectedCategoryId,
+                  onSelected: _selectCategory),
+              GameSectionHeading(widget.app.categoryLabel(_selectedCategoryId)),
               if (games.isEmpty)
                 const Center(
                   child: Padding(
                     padding: EdgeInsets.symmetric(vertical: 18),
-                    child: Text('ما فيه ألعاب بهالمستوى حالياً'),
+                    child: Text('ما فيه ألعاب بهالفئة حالياً'),
                   ),
                 )
               else
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final isAndroid =
-                        Theme.of(context).platform == TargetPlatform.android;
-                    final width = constraints.maxWidth.isFinite
-                        ? constraints.maxWidth
-                        : MediaQuery.sizeOf(context).width;
-                    final columns = isAndroid
-                        ? (width < 340 ? 2 : (width < 620 ? 3 : 4))
-                        : 3;
-                    final spacing = isAndroid && width < 360 ? 8.0 : 12.0;
-                    return GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
+                    return ResponsiveCatalogGrid(
                       itemCount: games.length,
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: columns,
-                        crossAxisSpacing: spacing,
-                        mainAxisSpacing: spacing,
-                        childAspectRatio:
-                            isAndroid && columns == 2 ? 0.98 : 0.92,
-                      ),
+                      minTileHeight: 138,
+                      aspectRatio: .85,
                       itemBuilder: (_, index) {
                         final gameId = games[index];
                         return _QuickGameTile(
@@ -2443,72 +2371,31 @@ class _QuickScopePickerPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final gameLabel = app.gameLabel(gameId);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(join ? 'شرّف على $gameLabel' : 'إنزلي $gameLabel'),
-      ),
-      body: SafeArea(
-        child: Directionality(
-          textDirection: TextDirection.rtl,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-            children: [
-              Text(
-                'اختار نوع القيم',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                gameLabel,
-                style: const TextStyle(
-                  color: Color(0xFFE49A2C),
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 18),
-              _QuickScopeCard(
-                title: 'عام',
-                subtitle: '${join ? 'شرّف' : 'إنزلي'} $gameLabel بالعام',
-                icon: Icons.public,
-                onTap: () => Navigator.pop(
-                  context,
-                  _QuickScopeTarget.general,
-                ),
-              ),
-              const SizedBox(height: 12),
-              _QuickScopeCard(
-                title: 'دواوين',
-                subtitle: hasMatchingDewanyahs
-                    ? 'يعرض لك دواوين $gameLabel فقط'
-                    : 'ما عندك دواوين للعبة $gameLabel',
-                icon: Icons.home_work_outlined,
-                enabled: hasMatchingDewanyahs,
-                onTap: hasMatchingDewanyahs
-                    ? () => Navigator.pop(
-                          context,
-                          _QuickScopeTarget.dewanyah,
-                        )
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              _QuickScopeCard(
-                title: 'سبونسرات',
-                subtitle: 'Coming soon',
-                icon: Icons.tv_outlined,
-                onTap: () => Navigator.pop(
-                  context,
-                  _QuickScopeTarget.sponsor,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+        backgroundColor: const Color(0xFF0C2035),
+        appBar: AppBar(
+            backgroundColor: const Color(0xFF0C2035),
+            title: Text(join ? 'شرّف على $gameLabel' : 'إنزلي $gameLabel')),
+        body: SafeArea(
+            child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                        children: [
+                          GameScopeChoices(
+                              app: app,
+                              gameLabel: gameLabel,
+                              dewanyahEnabled: hasMatchingDewanyahs,
+                              onGeneral: () => Navigator.pop(
+                                  context, _QuickScopeTarget.general),
+                              onSponsor: () => Navigator.pop(
+                                  context, _QuickScopeTarget.sponsor),
+                              onDewanyah: hasMatchingDewanyahs
+                                  ? () => Navigator.pop(
+                                      context, _QuickScopeTarget.dewanyah)
+                                  : null),
+                        ])))));
   }
 }
 
@@ -2622,79 +2509,6 @@ class _QuickActionButtonState extends State<_QuickActionButton> {
                         ],
                       ),
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickCategoryCard extends StatelessWidget {
-  final String title;
-  final String? iconAsset;
-  final bool isSelected;
-
-  const _QuickCategoryCard({
-    required this.title,
-    required this.isSelected,
-    this.iconAsset,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: isSelected ? const Color(0xFFE49A2C) : Colors.white24,
-          width: isSelected ? 2 : 1,
-        ),
-        boxShadow: isSelected
-            ? [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  blurRadius: 12,
-                  offset: const Offset(0, 6),
-                ),
-              ]
-            : null,
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF2D6A7A), Color(0xFF23344A)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (iconAsset != null) ...[
-                  Image.asset(
-                    iconAsset!,
-                    width: 48,
-                    height: 48,
-                    filterQuality: FilterQuality.high,
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: const Color(0xFFE49A2C)
-                        .withValues(alpha: isSelected ? 1 : 0.92),
-                    fontWeight: FontWeight.w900,
-                    fontSize: 18,
-                  ),
-                ),
-              ],
             ),
           ),
         ),
@@ -2855,80 +2669,6 @@ class _QuickGameIcon extends StatelessWidget {
   }
 }
 
-class _QuickScopeCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final bool enabled;
-  final VoidCallback? onTap;
-
-  const _QuickScopeCard({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    this.enabled = true,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(22),
-      onTap: enabled ? onTap : null,
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 120),
-        opacity: enabled ? 1 : 0.48,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.white24),
-            gradient: const LinearGradient(
-              colors: [Color(0xFF2D6A7A), Color(0xFF23344A)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, color: const Color(0xFFE49A2C), size: 30),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.72),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.arrow_back_ios_new,
-                color: Colors.white.withValues(alpha: 0.85),
-                size: 18,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _Dots extends StatelessWidget {
   final int count;
   final int current;
@@ -2936,8 +2676,9 @@ class _Dots extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      runSpacing: 6,
       children: List.generate(count, (i) {
         final active = i == current;
         return Container(

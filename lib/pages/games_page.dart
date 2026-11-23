@@ -1,3 +1,5 @@
+import '../widgets/home_game_controls.dart';
+import '../widgets/responsive_catalog_grid.dart';
 // lib/pages/games_page.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -7,7 +9,6 @@ import '../api_room.dart';
 // لو حبيتي تستخدمين القواعد لاحقًا
 import '../widgets/room_timer_banner.dart';
 import '../widgets/app_snackbar.dart';
-import '../widgets/primary_pill_button.dart';
 import 'match_page.dart';
 import 'scan_page.dart';
 import 'package:geolocator/geolocator.dart';
@@ -64,16 +65,10 @@ const Map<String, String> _gameSvgAssetById = <String, String>{
   'جاكارو': 'lib/assets/games_svg/games-23.svg',
 };
 
-const Map<String, String> _categoryIconPngById = <String, String>{
-  'رياضة': 'lib/assets/category_icons/sports.png',
-  'ألعاب شعبية': 'lib/assets/category_icons/popular.png',
-  'جنجفة': 'lib/assets/category_icons/cards.png',
-};
-
 const Map<String, String> _categoryDisplayArabic = <String, String>{
-  'رياضة': 'ريــــاضة',
-  'ألعاب شعبية': 'ألعــــاب شعبية',
-  'جنجفة': 'جنجـــــــفه',
+  'رياضة': 'رياضة',
+  'ألعاب شعبية': 'ألعاب شعبية',
+  'جنجفة': 'جنجفة',
 };
 
 class GamesPage extends StatefulWidget {
@@ -86,35 +81,29 @@ class GamesPage extends StatefulWidget {
 }
 
 class _GamesPageState extends State<GamesPage> {
-  late final PageController _catPage;
-
   AppState get app => widget.app;
 
   @override
   void initState() {
     super.initState();
-    _catPage = PageController(viewportFraction: 0.8);
-    // إذا ما في اختيار سابق، نختار أول كاتيجوري
-    if (app.selectedCategory == null && app.categories.isNotEmpty) {
-      app.setSelectedGame(null, category: app.categories.first);
-    }
-    // لو في Game محفوظة، نخليه، وإلا نختار أول لعبة في الكاتيجوري
-    if (app.selectedGame == null &&
-        app.selectedCategory != null &&
-        app.mainGames[app.selectedCategory] != null &&
-        app.mainGames[app.selectedCategory]!.isNotEmpty) {
-      final g = app.mainGames[app.selectedCategory]!.first;
-      app.setSelectedGame(g, category: app.selectedCategory);
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // إذا ما في اختيار سابق، نختار أول كاتيجوري
+      if (app.selectedCategory == null && app.categories.isNotEmpty) {
+        app.setSelectedGame(null, category: app.categories.first);
+      }
+      // لو في Game محفوظة، نخليه، وإلا نختار أول لعبة في الكاتيجوري
+      if (app.selectedGame == null &&
+          app.selectedCategory != null &&
+          app.mainGames[app.selectedCategory] != null &&
+          app.mainGames[app.selectedCategory]!.isNotEmpty) {
+        final g = app.mainGames[app.selectedCategory]!.first;
+        app.setSelectedGame(g, category: app.selectedCategory);
+      }
+    });
 
     // لو في روم قديم بعد الحسم، نتأكد من حالته ونمسحه لو منتهي
     Future.microtask(_checkCurrentRoomStatus);
-  }
-
-  @override
-  void dispose() {
-    _catPage.dispose();
-    super.dispose();
   }
 
   void _msg(String text, {bool error = false, bool success = false}) {
@@ -457,65 +446,22 @@ class _GamesPageState extends State<GamesPage> {
 
   // ------------ UI builders ------------
 
-  Widget _buildCategoryPager() {
-    final categories = app.categories;
-    if (categories.isEmpty) {
-      return const Text('لا توجد تصنيفات متاحة حاليًا');
-    }
-    final selected = _selectedCategory ?? categories.first;
-    final currentIndex =
-        categories.indexOf(selected).clamp(0, categories.length - 1);
-
-    return Column(
-      children: [
-        SizedBox(
-          height: 150,
-          child: PageView.builder(
-            controller: _catPage,
-            itemCount: categories.length,
-            onPageChanged: (idx) {
-              final cat = categories[idx];
-              app.setSelectedGame(null, category: cat);
-              final list = app.mainGames[cat] ?? const <String>[];
-              if (list.isNotEmpty) {
-                app.setSelectedGame(list.first, category: cat);
-              }
-              setState(() {});
-            },
-            itemBuilder: (_, idx) {
-              final cat = categories[idx];
-              final isSelected = idx == currentIndex;
-              return _CategoryCard(
-                title: _categoryDisplayLabel(cat),
-                iconAsset: _categoryIconPngById[cat],
-                isSelected: isSelected,
-              );
-            },
-          ),
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(categories.length, (i) {
-            final active = i == currentIndex;
-            return Container(
-              width: active ? 12 : 8,
-              height: 8,
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: active ? 0.9 : 0.4),
-                borderRadius: BorderRadius.circular(8),
-              ),
-            );
-          }),
-        ),
-      ],
-    );
-  }
+  Widget _buildCategoryPager() => GameCategoryStrip(
+      app: app,
+      categories: app.categories,
+      selected: _selectedCategory,
+      onSelected: (category) {
+        final games = app.mainGames[category] ?? const <String>[];
+        app.setSelectedGame(games.isEmpty ? null : games.first,
+            category: category);
+        setState(() {});
+      });
 
   Widget _buildGamesGrid() {
     final cat = _selectedCategory;
-    final games =
-        (cat != null) ? (app.mainGames[cat] ?? const <String>[]) : const <String>[];
+    final games = (cat != null)
+        ? (app.mainGames[cat] ?? const <String>[])
+        : const <String>[];
 
     if (games.isEmpty) {
       return const Padding(
@@ -531,93 +477,50 @@ class _GamesPageState extends State<GamesPage> {
           app.setSelectedGame(g, category: cat);
           setState(() {});
         },
-        child: _GameCardImage(
-          gameId: g,
-          pngAsset: _pngForGame(g),
-          svgAsset: _svgForGame(g),
-          isSelected: isSelected,
-        ),
+        child: Semantics(
+            button: true,
+            selected: isSelected,
+            label: app.gameLabel(g),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                      child: _GameCardImage(
+                          gameId: g,
+                          pngAsset: _pngForGame(g),
+                          svgAsset: _svgForGame(g),
+                          isSelected: isSelected)),
+                  const SizedBox(height: 7),
+                  Text(app.gameLabel(g),
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: isSelected
+                              ? const Color(0xFFFFB329)
+                              : Colors.white)),
+                ])),
       );
     }
 
-    final isAndroid = Theme.of(context).platform == TargetPlatform.android;
-    if (!isAndroid) {
-      return GridView.count(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        crossAxisCount: 3,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 1.0,
-        children: games.map(buildGameCard).toList(),
-      );
-    }
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth.isFinite
-            ? constraints.maxWidth
-            : MediaQuery.sizeOf(context).width;
-        final columns = width < 340 ? 2 : (width < 620 ? 3 : 4);
-        final spacing = width < 360 ? 8.0 : 12.0;
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: games.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            mainAxisSpacing: spacing,
-            crossAxisSpacing: spacing,
-            childAspectRatio: columns == 2 ? 1.08 : 1.0,
-          ),
-          itemBuilder: (_, index) => buildGameCard(games[index]),
-        );
-      },
-    );
+    return ResponsiveCatalogGrid(
+        itemCount: games.length,
+        minTileHeight: 138,
+        aspectRatio: .85,
+        itemBuilder: (_, index) => buildGameCard(games[index]));
   }
 
-  Widget _buildCreateJoinRow() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isAndroid = Theme.of(context).platform == TargetPlatform.android;
-        final narrow = isAndroid && constraints.maxWidth < 330;
-        final minHeight = narrow ? 64.0 : 76.0;
-        final fontSize = narrow ? 18.0 : 20.0;
-        final startButton = PrimaryPillButton(
-          onPressed: _createRoomForSelectedGame,
-          icon: Icons.add_box_outlined,
-          label: app.tr(ar: 'إنــــزّلــــي', en: 'Start'),
-          maxWidth: double.infinity,
-          minHeight: minHeight,
-          fontSize: fontSize,
-        );
-        final joinButton = PrimaryPillButton(
-          onPressed: _scanAndJoin,
-          icon: Icons.qr_code_scanner,
-          label: app.tr(ar: 'شرّف', en: 'Join'),
-          maxWidth: double.infinity,
-          minHeight: minHeight,
-          fontSize: fontSize,
-        );
-        if (narrow) {
-          return Column(
-            children: [
-              SizedBox(width: double.infinity, child: startButton),
-              const SizedBox(height: 10),
-              SizedBox(width: double.infinity, child: joinButton),
-            ],
-          );
-        }
-        return Row(
-          children: [
-            Expanded(child: startButton),
-            const SizedBox(width: 10),
-            Expanded(child: joinButton),
-          ],
-        );
-      },
-    );
-  }
+  Widget _buildCreateJoinRow() => RoomActionCard(
+      textDirection: app.isEnglish ? TextDirection.ltr : TextDirection.rtl,
+      key: const ValueKey('games-start'),
+      primary: true,
+      title: app.tr(ar: 'إنزلي', en: 'Start'),
+      subtitle: app.tr(
+          ar: 'اللعبة المختارة: ${app.gameLabel(_selectedGame ?? '')}',
+          en: 'Selected game: ${app.gameLabel(_selectedGame ?? '')}'),
+      icon: Icons.add_box_outlined,
+      onTap: _createRoomForSelectedGame);
 
   Widget _buildCurrentRoomSection() {
     final code = app.roomCode;
@@ -647,7 +550,6 @@ class _GamesPageState extends State<GamesPage> {
   @override
   Widget build(BuildContext context) {
     final cat = _selectedCategory ?? '—';
-    final game = _selectedGame ?? 'اختر لعبة';
     final textDirection = app.isEnglish ? TextDirection.ltr : TextDirection.rtl;
 
     final scrollContent = SingleChildScrollView(
@@ -665,53 +567,30 @@ class _GamesPageState extends State<GamesPage> {
             const SizedBox(height: 10),
           ],
           if (app.roomCode != null) _buildCurrentRoomSection(),
-          const SizedBox(height: 8),
           _buildCreateJoinRow(),
-          const SizedBox(height: 18),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              'اختر اللعبة والمستوى:',
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          _buildCategoryPager(),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.white12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'المستوى: ${_categoryDisplayLabel(cat)}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  app.gameLabel(game),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Color(0xFFE49A2C),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ],
-            ),
-          ),
           const SizedBox(height: 12),
-          _buildGamesGrid(),
+          RoomActionCard(
+              textDirection:
+                  app.isEnglish ? TextDirection.ltr : TextDirection.rtl,
+              key: const ValueKey('games-join'),
+              title: app.tr(ar: 'شرّف', en: 'Join'),
+              subtitle: app.tr(
+                  ar: 'أدخل رمز الغرفة أو امسح QR',
+                  en: 'Enter a room code or scan QR'),
+              icon: Icons.qr_code_scanner,
+              onTap: _scanAndJoin),
+          const SizedBox(height: 20),
+          Text(
+              app.tr(
+                  ar: 'اختر فئة اللعبة ثم حدّد اللعبة اللي تبيها',
+                  en: 'Choose a category, then select your game'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70, fontSize: 14)),
           const SizedBox(height: 16),
+          _buildCategoryPager(),
+          GameSectionHeading(_categoryDisplayLabel(cat)),
+          _buildGamesGrid(),
+          const SizedBox(height: 20),
           const _ProximityHint(),
           const SizedBox(height: 32),
         ],
@@ -951,82 +830,6 @@ class _GameCardImage extends StatelessWidget {
       Icons.sports_esports_rounded,
       color: Colors.white.withValues(alpha: 0.92),
       size: 30,
-    );
-  }
-}
-
-class _CategoryCard extends StatelessWidget {
-  final String title;
-  final String? iconAsset;
-  final bool isSelected;
-  const _CategoryCard({
-    required this.title,
-    required this.isSelected,
-    this.iconAsset,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isSelected ? const Color(0xFFE49A2C) : Colors.white24,
-          width: isSelected ? 2 : 1,
-        ),
-        boxShadow: isSelected
-            ? [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.18),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : null,
-      ),
-      height: 120,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF2D6A7A), Color(0xFF23344A)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (iconAsset != null) ...[
-                  Image.asset(
-                    iconAsset!,
-                    width: 46,
-                    height: 46,
-                    filterQuality: FilterQuality.high,
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    color: const Color(0xFFE49A2C)
-                        .withValues(alpha: isSelected ? 1 : 0.9),
-                    shadows: const [
-                      Shadow(color: Colors.black45, blurRadius: 4)
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

@@ -722,6 +722,14 @@ class AppState extends ChangeNotifier {
       gameBadgeProgress = rawGameBadgeProgress
           .map((k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0));
     }
+    // Bind authoritative per-game results to the stable user ID. Display names
+    // can change, and an older server may omit gameStats entirely.
+    final snapshotUserId = data['userId']?.toString();
+    if (userId != null &&
+        snapshotUserId == userId &&
+        data['gameStats'] is Map) {
+      userStats[userId!] = Map<String, dynamic>.from(data);
+    }
     _applyBadges(data, notify: notify);
     _applyPlayedGames(data);
     await _save();
@@ -1604,11 +1612,46 @@ class AppState extends ChangeNotifier {
 
   int pointsOf(String playerName, String game) =>
       _stats[_key(playerName, game)]?.points ?? 0;
+  Map<String, dynamic>? _serverGameResults(String playerName) {
+    if (userId == null || (playerName != displayName && playerName != name)) {
+      return null;
+    }
+    final snapshot = userStats[userId];
+    if (snapshot?['userId'] != userId || snapshot?['gameStats'] is! Map) {
+      return null;
+    }
+    return Map<String, dynamic>.from(snapshot!['gameStats'] as Map);
+  }
+
+  bool get hasServerGameResults =>
+      _serverGameResults(displayName ?? name ?? '') != null;
+
+  Set<String> get recordedGameIds =>
+      _serverGameResults(displayName ?? name ?? '')?.keys.toSet() ?? {};
+
   int winsOf(String playerName, String game) =>
-      _stats[_key(playerName, game)]?.wins ?? 0;
+      _gameResult(playerName, game, 'wins');
   int lossesOf(String playerName, String game) =>
-      _stats[_key(playerName, game)]?.losses ?? 0;
+      _gameResult(playerName, game, 'losses');
+
+  int _gameResult(String playerName, String game, String field) {
+    final remote = _serverGameResults(playerName);
+    if (remote != null) {
+      final row = remote[game];
+      return row is Map ? (row[field] as num?)?.toInt() ?? 0 : 0;
+    }
+    final local = _stats[_key(playerName, game)];
+    return field == 'wins' ? local?.wins ?? 0 : local?.losses ?? 0;
+  }
+
   int totalGamesPlayed(String playerName) {
+    final remote = _serverGameResults(playerName);
+    if (remote != null) {
+      return remote.keys.fold(
+          0,
+          (total, game) =>
+              total + winsOf(playerName, game) + lossesOf(playerName, game));
+    }
     var total = 0;
     _stats.forEach((k, v) {
       if (k.startsWith('$playerName|')) {

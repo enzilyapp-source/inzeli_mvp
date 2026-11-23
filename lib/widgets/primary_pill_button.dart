@@ -31,13 +31,12 @@ class PrimaryPillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool disabled = loading || onPressed == null;
-    final bool isAndroid = Theme.of(context).platform == TargetPlatform.android;
 
     final btn = TextButton(
       onPressed: disabled ? null : onPressed,
       style: _style,
       child: Row(
-        mainAxisSize: isAndroid ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisSize: MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (loading)
@@ -53,30 +52,15 @@ class PrimaryPillButton extends StatelessWidget {
             Icon(icon, color: _accent),
             const SizedBox(width: 8),
           ],
-          if (isAndroid)
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
+          Flexible(
+              child: Text(label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: fontSize,
-                    color: _accent,
-                  ),
-                ),
-              ),
-            )
-          else
-            Text(
-              label,
-              style: TextStyle(
-                fontWeight: FontWeight.w900,
-                fontSize: fontSize,
-                color: _accent,
-              ),
-            ),
+                      fontWeight: FontWeight.w900,
+                      fontSize: fontSize,
+                      color: _accent))),
         ],
       ),
     );

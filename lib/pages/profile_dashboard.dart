@@ -338,51 +338,64 @@ class _ProfileStats extends StatelessWidget {
   final AppState app;
   final int wins, losses;
   @override
-  Widget build(BuildContext context) =>
-      LayoutBuilder(builder: (context, constraints) {
-        final items = [
-          (
-            Icons.sports_esports_outlined,
-            app.tr(ar: 'عدد الألعاب', en: 'Games'),
-            wins + losses
-          ),
-          (
-            Icons.emoji_events_outlined,
-            app.tr(ar: 'الانتصارات', en: 'Wins'),
-            wins
-          ),
-          (Icons.cancel_outlined, app.tr(ar: 'الهزائم', en: 'Losses'), losses),
-        ];
-        final stacked = constraints.maxWidth < 270 ||
-            MediaQuery.textScalerOf(context).scale(1) > 1.3;
-        final width =
-            stacked ? constraints.maxWidth : (constraints.maxWidth - 16) / 3;
-        return Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: items
-                .map((item) => Container(
-                      width: width,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 12),
-                      decoration: _profileSurface(bright: true),
-                      child: Column(children: [
-                        Icon(item.$1, color: Colors.white, size: 27),
-                        const SizedBox(height: 8),
-                        Text(item.$2,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 5),
-                        Text('${item.$3}',
-                            style: const TextStyle(
-                                fontSize: 23,
-                                fontWeight: FontWeight.w800,
-                                color: _profileAmber)),
-                      ]),
-                    ))
-                .toList());
-      });
+  Widget build(BuildContext context) => AnimatedBuilder(
+      animation: app,
+      builder: (context, _) => LayoutBuilder(builder: (context, constraints) {
+            final snapshot = app.userStats[app.userId];
+            final wins = app.hasServerGameResults
+                ? (snapshot?['wins'] as num?)?.toInt() ?? this.wins
+                : this.wins;
+            final losses = app.hasServerGameResults
+                ? (snapshot?['losses'] as num?)?.toInt() ?? this.losses
+                : this.losses;
+            final items = [
+              (
+                Icons.sports_esports_outlined,
+                app.tr(ar: 'عدد الألعاب', en: 'Games'),
+                wins + losses
+              ),
+              (
+                Icons.emoji_events_outlined,
+                app.tr(ar: 'الانتصارات', en: 'Wins'),
+                wins
+              ),
+              (
+                Icons.cancel_outlined,
+                app.tr(ar: 'الهزائم', en: 'Losses'),
+                losses
+              ),
+            ];
+            final stacked = constraints.maxWidth < 270 ||
+                MediaQuery.textScalerOf(context).scale(1) > 1.3;
+            final width = stacked
+                ? constraints.maxWidth
+                : (constraints.maxWidth - 16) / 3;
+            return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: items
+                    .map((item) => Container(
+                          width: width,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 12),
+                          decoration: _profileSurface(bright: true),
+                          child: Column(children: [
+                            Icon(item.$1, color: Colors.white, size: 27),
+                            const SizedBox(height: 8),
+                            Text(item.$2,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 5),
+                            Text('${item.$3}',
+                                style: const TextStyle(
+                                    fontSize: 23,
+                                    fontWeight: FontWeight.w800,
+                                    color: _profileAmber)),
+                          ]),
+                        ))
+                    .toList());
+          }));
 }
 
 /// Rank thresholds retain the existing 5/10/15/20/30 achievement rules.

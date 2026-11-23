@@ -95,7 +95,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
   String _meName() => widget.app.displayName ?? widget.app.name ?? 'لاعب';
   Set<String> _playedGameIds(String player) {
-    final played = <String>{...widget.app.playedGameIds};
+    final played = <String>{
+      ...widget.app.playedGameIds,
+      ...widget.app.recordedGameIds
+    };
     for (final cat in widget.app.games.values) {
       for (final gameId in cat) {
         if (widget.app.winsOf(player, gameId) +
@@ -1213,36 +1216,129 @@ class _ProfilePageState extends State<ProfilePage> {
 
   void _openStatistics() {
     final app = widget.app;
-    final games = _playedGameIds(_meName()).toList();
+    _loadStats();
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      backgroundColor: const Color(0xFF152A40),
       builder: (context) => Directionality(
-        textDirection: app.isEnglish ? TextDirection.ltr : TextDirection.rtl,
-        child: SafeArea(
-            child: ConstrainedBox(
-          constraints:
-              BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .8),
-          child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.all(20),
-              children: [
-                Text(app.tr(ar: 'إحصائياتي', en: 'My statistics'),
-                    style: const TextStyle(
-                        fontSize: 22, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 16),
-                _ProfileStats(app: app, wins: _wins, losses: _losses),
-                const SizedBox(height: 16),
-                ...games.map((game) => ListTile(
-                      title: Text(app.gameLabel(game)),
-                      subtitle: Text(app.tr(
-                          ar: 'فوز: ${app.winsOf(_meName(), game)} • خسارة: ${app.lossesOf(_meName(), game)}',
-                          en: 'Wins: ${app.winsOf(_meName(), game)} • Losses: ${app.lossesOf(_meName(), game)}')),
-                    )),
-              ]),
-        )),
-      ),
+          textDirection: app.isEnglish ? TextDirection.ltr : TextDirection.rtl,
+          child: AnimatedBuilder(
+              animation: app,
+              builder: (context, _) {
+                final games = _playedGameIds(_meName()).toList()..sort();
+                final snapshot = app.userStats[app.userId];
+                final wins = app.hasServerGameResults
+                    ? (snapshot?['wins'] as num?)?.toInt() ?? _wins
+                    : _wins;
+                final losses = app.hasServerGameResults
+                    ? (snapshot?['losses'] as num?)?.toInt() ?? _losses
+                    : _losses;
+                final detailsAvailable =
+                    !app.isSignedIn || app.hasServerGameResults;
+                return SafeArea(
+                    child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                            maxHeight: MediaQuery.sizeOf(context).height * .8),
+                        child: ListView(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.all(20),
+                            children: [
+                              Row(children: [
+                                Expanded(
+                                    child: Text(
+                                        app.tr(
+                                            ar: 'إحصائياتي',
+                                            en: 'My statistics'),
+                                        style: const TextStyle(
+                                            fontSize: 22,
+                                            fontWeight: FontWeight.w800))),
+                                IconButton(
+                                    onPressed: _loadStats,
+                                    icon: const Icon(Icons.refresh),
+                                    tooltip: app.tr(ar: 'تحديث', en: 'Refresh'))
+                              ]),
+                              const SizedBox(height: 16),
+                              _ProfileStats(
+                                  app: app, wins: wins, losses: losses),
+                              const SizedBox(height: 16),
+                              if (!detailsAvailable)
+                                Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: Text(
+                                        app.tr(
+                                            ar:
+                                                'تفاصيل نتائج الألعاب غير متاحة حالياً. جرّب التحديث بعد قليل.',
+                                            en:
+                                                'Game results are currently unavailable. Please try refreshing shortly.'),
+                                        style: const TextStyle(
+                                            color: Colors.white70))),
+                              if (detailsAvailable && games.isEmpty)
+                                Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: Text(app.tr(
+                                        ar: 'ما عندك مباريات مسجلة بعد',
+                                        en: 'No recorded matches yet'))),
+                              if (detailsAvailable)
+                                ...games.map((game) {
+                                  final won = app.winsOf(_meName(), game);
+                                  final lost = app.lossesOf(_meName(), game);
+                                  return Container(
+                                      key: ValueKey('game-results-$game'),
+                                      margin: const EdgeInsets.only(bottom: 10),
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: BoxDecoration(
+                                          color: Colors.white
+                                              .withValues(alpha: .05),
+                                          border:
+                                              Border.all(color: Colors.white12),
+                                          borderRadius:
+                                              BorderRadius.circular(18)),
+                                      child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            Text(app.gameLabel(game),
+                                                style: const TextStyle(
+                                                    fontSize: 17,
+                                                    fontWeight:
+                                                        FontWeight.w800)),
+                                            const SizedBox(height: 8),
+                                            Wrap(
+                                                spacing: 18,
+                                                runSpacing: 6,
+                                                children: [
+                                                  Text(
+                                                      app.tr(
+                                                          ar: 'فوز: $won',
+                                                          en: 'Wins: $won'),
+                                                      style: const TextStyle(
+                                                          color: Color(
+                                                              0xFF75D9B7))),
+                                                  Text(
+                                                      app.tr(
+                                                          ar: 'خسارة: $lost',
+                                                          en: 'Losses: $lost'),
+                                                      style: const TextStyle(
+                                                          color: Color(
+                                                              0xFFFFA39F))),
+                                                ]),
+                                            const SizedBox(height: 10),
+                                            LinearProgressIndicator(
+                                                value: won + lost == 0
+                                                    ? 0
+                                                    : won / (won + lost),
+                                                minHeight: 5,
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                                color: const Color(0xFF75D9B7),
+                                                backgroundColor:
+                                                    const Color(0xFF70414C)),
+                                          ]));
+                                }),
+                            ])));
+              })),
     );
   }
 

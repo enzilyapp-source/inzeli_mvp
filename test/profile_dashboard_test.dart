@@ -104,6 +104,61 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets(
+      'Statistics sheet displays server per-game results and updates while open',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final app = AppState()
+      ..userId = 'stats-test'
+      ..displayName = 'Mariam'
+      ..soundMuted = true;
+    await app.applyAchievementSnapshot({
+      'userId': 'stats-test',
+      'wins': 62,
+      'losses': 42,
+      'gameStats': {
+        'جاكارو': {'wins': 40, 'losses': 12},
+        'كوت': {'wins': 22, 'losses': 30}
+      }
+    });
+    await tester.pumpWidget(profile(app));
+    await tester.pumpAndSettle();
+    final panel = find.byKey(const ValueKey('my-statistics'));
+    await tester.scrollUntilVisible(panel, 180,
+        scrollable: find.byType(Scrollable).first);
+    await tester
+        .tap(find.descendant(of: panel, matching: find.text('عرض الكل')));
+    await tester.pumpAndSettle();
+    final kout = find.byKey(const ValueKey('game-results-كوت'));
+    await tester.ensureVisible(kout);
+    expect(find.descendant(of: kout, matching: find.text('فوز: 22')),
+        findsOneWidget);
+    expect(find.descendant(of: kout, matching: find.text('خسارة: 30')),
+        findsOneWidget);
+    await app.applyAchievementSnapshot({
+      'userId': 'stats-test',
+      'wins': 63,
+      'losses': 42,
+      'gameStats': {
+        'جاكارو': {'wins': 40, 'losses': 12},
+        'كوت': {'wins': 23, 'losses': 30}
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: kout, matching: find.text('فوز: 23')),
+        findsOneWidget);
+    expect(
+        find.descendant(of: panel, matching: find.text('63')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await expectLater(find.byType(MaterialApp),
+        matchesGoldenFile('goldens/profile_game_statistics.png'));
+    await tester.pumpWidget(const SizedBox());
+    app.dispose();
+  });
+
   for (final config in [(320.0, 1.6), (430.0, 1.0), (840.0, 1.0)]) {
     testWidgets(
         'Profile and achievement sheet fit width ${config.$1} text ${config.$2}',

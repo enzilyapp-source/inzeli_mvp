@@ -1,3 +1,4 @@
+import '../widgets/responsive_catalog_grid.dart';
 // lib/pages/sponsor_page.dart
 import 'package:flutter/material.dart';
 
@@ -103,18 +104,11 @@ class _SponsorPageState extends State<SponsorPage> {
               const SizedBox(height: 12),
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final width = constraints.maxWidth;
-                  final columns = width < 360 ? 2 : (width < 620 ? 3 : 4);
-                  return GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
+                  return ResponsiveCatalogGrid(
                     itemCount: sponsors.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: columns,
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 10,
-                      childAspectRatio: 0.82,
-                    ),
+                    minTileWidth: 132,
+                    minTileHeight: 150,
+                    aspectRatio: .82,
                     itemBuilder: (_, index) {
                       final sponsor = sponsors[index];
                       return _SponsorTile(
