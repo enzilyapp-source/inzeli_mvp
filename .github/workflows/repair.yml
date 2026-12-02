@@ -96,7 +96,15 @@ jobs:
       - run: python3 scripts/check_ios_startup.py
       - run: flutter analyze
       - run: flutter test
+      - name: Retain tested source patch for manual review
+        uses: actions/upload-artifact@v4
+        with:
+          name: tested-repair-patch
+          path: /tmp/proposal/repair.patch
+          retention-days: 7
   publish:
+    # Opt-in only; default delivery is a tested patch artifact, without broader PR permissions.
+    if: vars.REPAIR_PR_ENABLED == 'true'
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 5
