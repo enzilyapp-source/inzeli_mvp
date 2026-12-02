@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 // lib/state.dart
 import 'dart:async';
 import 'dart:convert';
@@ -74,6 +75,8 @@ class AppState extends ChangeNotifier {
   bool? rulesPromptSeen;
   bool? tutorialSeen;
   // لآلئ شهرية لكل لعبة (تُعاد شهرياً إلى 5 لكل لعبة)
+  DateTime? phoneVerifiedAt;
+  DateTime? phoneVerificationDueAt;
   Map<String, int> gamePearls = <String, int>{};
   // تقدم المستوى الحالي لكل لعبة. الفوز يزيده فوراً، والخسارة تنقصه بعد 3 خسارات.
   Map<String, int> gameBadgeProgress = <String, int>{};
@@ -105,13 +108,22 @@ class AppState extends ChangeNotifier {
   Set<String> hiddenGameIds = <String>{};
   Map<String, List<String>> get mainGames => {
         for (final e in games.entries)
-          e.key: e.value.where((g) => !hiddenGameIds.contains(g)).toList()
+          if (e.value.any((g) => !hiddenGameIds.contains(g)))
+            e.key: e.value.where((g) => !hiddenGameIds.contains(g)).toList()
       };
 
   void applyHiddenGames(List<dynamic> ids) {
     final next = ids.map((e) => e.toString()).toSet();
     if (setEquals(next, hiddenGameIds) && !next.contains(selectedGame)) return;
     hiddenGameIds = next;
+    if (selectedCategory != null &&
+        !(games[selectedCategory] ?? const <String>[])
+            .any((g) => !next.contains(g))) {
+      selectedCategory = games.entries
+          .where((e) => e.value.any((g) => !next.contains(g)))
+          .map((e) => e.key)
+          .firstOrNull;
+    }
     if (hiddenGameIds.contains(selectedGame)) selectedGame = null;
     notifyListeners();
   }
@@ -290,6 +302,10 @@ class AppState extends ChangeNotifier {
         freeThemesOwned = rawFreeThemes.map((e) => e.toString()).toSet();
       }
       _readRewardSnapshot(m);
+      phoneVerifiedAt =
+          DateTime.tryParse((m['phoneVerifiedAt'] ?? '').toString());
+      phoneVerificationDueAt =
+          DateTime.tryParse((m['phoneVerificationDueAt'] ?? '').toString());
       final rawGamePearls = m['gamePearls'];
       if (rawGamePearls is Map) {
         gamePearls = rawGamePearls
@@ -429,6 +445,8 @@ class AppState extends ChangeNotifier {
       'freeThemesOwned': freeThemesOwned.toList(),
       'ownedRewardIds': earnedRewardIds.toList(),
       'rewards': challengeRewards.map((reward) => reward.toJson()).toList(),
+      'phoneVerifiedAt': phoneVerifiedAt?.toIso8601String(),
+      'phoneVerificationDueAt': phoneVerificationDueAt?.toIso8601String(),
       'gamePearls': gamePearls,
       'gameBadgeProgress': gameBadgeProgress,
       'rulesPromptSeen': rulesPromptSeen ?? false,
@@ -712,15 +730,30 @@ class AppState extends ChangeNotifier {
 
   Future<void> applyAchievementSnapshot(Map<String, dynamic> data,
       {bool notify = true}) async {
+    final snapshotOwner = data['userId'] ?? data['id'];
+    if (snapshotOwner != null && snapshotOwner.toString() != userId) return;
+    if (data.containsKey('phoneVerifiedAt')) {
+      phoneVerifiedAt =
+          DateTime.tryParse((data['phoneVerifiedAt'] ?? '').toString());
+    }
+    if (data.containsKey('phoneVerificationDueAt')) {
+      phoneVerificationDueAt =
+          DateTime.tryParse((data['phoneVerificationDueAt'] ?? '').toString());
+    }
     final rawGamePearls = data['gamePearls'];
     if (rawGamePearls is Map) {
+      final now = DateTime.now().toUtc().add(const Duration(hours: 3));
+      pearlsResetMonth = '${now.year}-${now.month.toString().padLeft(2, '0')}';
       gamePearls = rawGamePearls
           .map((k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0));
     }
     final rawGameBadgeProgress = data['gameBadgeProgress'];
     if (rawGameBadgeProgress is Map) {
-      gameBadgeProgress = rawGameBadgeProgress
-          .map((k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0));
+      gameBadgeProgress = rawGameBadgeProgress.map((k, v) {
+        final old = gameBadgeProgress[k.toString()] ?? 5;
+        return MapEntry(k.toString(),
+            math.max((v as num?)?.toInt() ?? 5, old >= 10 ? old : 5));
+      });
     }
     // Bind authoritative per-game results to the stable user ID. Display names
     // can change, and an older server may omit gameStats entirely.
@@ -898,6 +931,11 @@ class AppState extends ChangeNotifier {
     final previousUserId = userId;
     final nextUserId = (user['id'] ?? user['userId'] ?? '').toString();
     if (previousUserId != nextUserId) {
+      gamePearls = {};
+      gameBadgeProgress = {};
+      phoneVerifiedAt = null;
+      phoneVerificationDueAt = null;
+      pearlsResetMonth = null;
       earnedRewardIds = {};
       challengeRewards = [];
       if (themeId?.startsWith('reward_') ?? false) themeId = null;
@@ -923,8 +961,18 @@ class AppState extends ChangeNotifier {
     cardId = asNullableString(user['cardId']) ?? cardId;
     avatarBase64 = asNullableString(user['avatarBase64']) ?? avatarBase64;
     avatarPath = asNullableString(user['avatarPath']) ?? avatarPath;
+    if (user.containsKey('phoneVerifiedAt')) {
+      phoneVerifiedAt =
+          DateTime.tryParse((user['phoneVerifiedAt'] ?? '').toString());
+    }
+    if (user.containsKey('phoneVerificationDueAt')) {
+      phoneVerificationDueAt =
+          DateTime.tryParse((user['phoneVerificationDueAt'] ?? '').toString());
+    }
     final rawGamePearls = user['gamePearls'];
     if (rawGamePearls is Map) {
+      final now = DateTime.now().toUtc().add(const Duration(hours: 3));
+      pearlsResetMonth = '${now.year}-${now.month.toString().padLeft(2, '0')}';
       gamePearls = rawGamePearls
           .map((k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0));
     }
@@ -940,14 +988,6 @@ class AppState extends ChangeNotifier {
     name = displayName ?? name;
     phone = user['phone']?.toString() ?? phone;
     age = (user['age'] as num?)?.toInt() ?? age;
-
-    // لو المستخدم تبدل، نرجّع لآلئ كل الألعاب إلى الرصيد الافتراضي لهذا الشهر
-    if (previousUserId != null && previousUserId != userId) {
-      gamePearls = {};
-      gameBadgeProgress = {};
-      pearlsResetMonth = null;
-      await _resetPearlsIfNeeded();
-    }
 
     // fetch timeline from server (best-effort)
     syncTimelineFromServer();
@@ -1132,6 +1172,7 @@ class AppState extends ChangeNotifier {
     _refreshingSession = true;
     try {
       final refreshed = await refreshAuthSession(token: auth);
+      if (token != auth) return;
       final refreshedData = refreshed.data ?? <String, dynamic>{};
       final refreshedToken = refreshedData['token'] as String?;
       final refreshedUser = refreshedData['user'] as Map<String, dynamic>?;
@@ -1142,6 +1183,7 @@ class AppState extends ChangeNotifier {
       }
 
       final me = await getMyProfile(token: auth);
+      if (token != auth) return;
       _lastSessionRefreshAt = DateTime.now();
 
       // Keep users logged in unless token is definitely invalid.
@@ -1246,6 +1288,9 @@ class AppState extends ChangeNotifier {
     // ownedDewanyahs = <Map<String, dynamic>>[];
     // managedBoards = <Map<String, dynamic>>[];
     gamePearls = <String, int>{};
+    gameBadgeProgress = <String, int>{};
+    phoneVerifiedAt = null;
+    phoneVerificationDueAt = null;
     pearlsResetMonth = null;
     badges = <Map<String, dynamic>>[];
     badgeCounts = <String, int>{};
@@ -1341,7 +1386,7 @@ class AppState extends ChangeNotifier {
   /// Monthly pearls per game (reset to 5 each month)
   /// ------------------------------
   Future<void> _resetPearlsIfNeeded() async {
-    final now = DateTime.now();
+    final now = DateTime.now().toUtc().add(const Duration(hours: 3));
     final ym = '${now.year}-${now.month.toString().padLeft(2, '0')}';
     if (pearlsResetMonth != ym || gamePearls.isEmpty) {
       _seedMonthlyPearls();
@@ -1355,7 +1400,7 @@ class AppState extends ChangeNotifier {
   }
 
   void _ensurePearlsCurrent() {
-    final now = DateTime.now();
+    final now = DateTime.now().toUtc().add(const Duration(hours: 3));
     final ym = '${now.year}-${now.month.toString().padLeft(2, '0')}';
     if (pearlsResetMonth != ym || gamePearls.isEmpty) {
       _seedMonthlyPearls();
@@ -1369,12 +1414,21 @@ class AppState extends ChangeNotifier {
   }
 
   void _seedMonthlyPearls() {
-    gamePearls = {
-      for (final g in _allKnownGames()) g: 5,
-    };
+    // Reset only the spendable monthly balance. Earned rank progress survives.
     gameBadgeProgress = {
-      for (final g in _allKnownGames()) g: 5,
+      for (final g in _allKnownGames())
+        g: math.max(
+            (gameBadgeProgress[g] ?? 5) >= 10 ? gameBadgeProgress[g]! : 5,
+            (gamePearls[g] ?? 5) >= 10 ? gamePearls[g]! : 5),
     };
+    gamePearls = {for (final g in _allKnownGames()) g: 5};
+  }
+
+  /// Display progress never funds a room stake; pearlsForGame stays seasonal.
+  int displayPearlsForGame(String gameId) {
+    final monthly = pearlsForGame(gameId);
+    final progress = gameBadgeProgress[gameId] ?? 5;
+    return math.max(monthly, progress >= 10 ? progress : 5);
   }
 
   bool _seedMissingGamePearls() {

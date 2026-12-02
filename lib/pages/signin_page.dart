@@ -1,3 +1,4 @@
+import '../widgets/social_sign_in_buttons.dart';
 // lib/pages/signin_page.dart
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,19 @@ import '../api_auth.dart';
 import '../username_rules.dart';
 import '../main.dart' show AuthGate; // to re-enter the gate after success
 import '../widgets/primary_pill_button.dart';
+
+/// Reuse the verified OTP recovery flow without signing the current player out.
+Future<void> showAccountPasswordReset(BuildContext context, String email) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => _ForgotPasswordSheet(
+          initialEmail: email,
+          onCompleted: (_) async {
+            if (ctx.mounted) Navigator.pop(ctx);
+          }),
+    );
 
 class SignInPage extends StatefulWidget {
   final AppState app;
@@ -474,6 +488,10 @@ class _SignInPageState extends State<SignInPage> {
                                     : Icons.sms_outlined),
                             loading: _busy,
                           ),
+                          if (_isLogin)
+                            SocialSignInButtons(
+                                onSession: (data) =>
+                                    _completeAuth(data, loginFlow: true)),
                           TextButton(
                             onPressed: _busy ? null : _toggleAuthMode,
                             child: Text.rich(

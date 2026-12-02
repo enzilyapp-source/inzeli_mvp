@@ -181,6 +181,8 @@ void main() {
           home: Directionality(
               textDirection: TextDirection.rtl, child: HomePage(app: app))));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('home-create-room')));
+      await tester.pumpAndSettle();
       final category = find.byKey(const ValueKey('category-جنجفة'));
       await tester.ensureVisible(category);
       await tester.tap(category);

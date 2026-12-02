@@ -148,7 +148,7 @@ class _ProfileHero extends StatelessWidget {
                                   Colors.white.withValues(alpha: .08),
                               foregroundColor: Colors.white,
                               side: const BorderSide(color: Color(0xFF596E81))),
-                          icon: const Icon(Icons.settings_outlined)),
+                          icon: const GoldAppIcon(slot: 8, size: 28)),
                     ]),
                 // The avatar is in normal flow, so names and accessibility text can grow.
                 Stack(alignment: Alignment.bottomRight, children: [

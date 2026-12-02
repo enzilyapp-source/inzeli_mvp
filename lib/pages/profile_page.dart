@@ -1,3 +1,4 @@
+import 'account_phone_verification_page.dart';
 // lib/pages/profile_page.dart
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -9,7 +10,6 @@ import '../widgets/app_snackbar.dart';
 
 import '../state.dart';
 import '../widgets/username_settings_tile.dart';
-import '../biometric_auth.dart';
 import '../widgets/avatar_effects.dart';
 import '../widgets/challenge_rank_visuals.dart';
 import 'store_page.dart';
@@ -20,7 +20,9 @@ import '../api_user.dart';
 import 'player_profile_page.dart';
 import 'challenge_rewards_page.dart';
 import 'profile_appearance_editor.dart';
+import 'account_settings_page.dart';
 import '../widgets/rank_identity.dart';
+import '../widgets/gold_app_icon.dart';
 import '../widgets/rank_levels_sheet.dart';
 
 part 'profile_dashboard.dart';
@@ -172,7 +174,7 @@ class _ProfilePageState extends State<ProfilePage> {
       summaries.add(_ProfileGameSummary(
         gameId: id,
         label: app.gameLabel(id),
-        pearls: app.pearlsForGame(id),
+        pearls: app.displayPearlsForGame(id),
         badgeProgress: app.badgeProgressForGame(id),
         playedCount: math.max(statsPlayed, timelinePlayed),
       ));
@@ -896,19 +898,24 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _openSettings(AppState app) {
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => AccountSettingsPage(
+                app: app,
+                onAccount: () => _openAccountDetails(app),
+                onAvatar: _openAvatarThemePicker,
+                onDelete: () => _confirmDelete(app))));
+  }
+
+  void _openAccountDetails(AppState app) {
     showModalBottomSheet(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       builder: (ctx) {
-        final androidArabicOnly =
-            !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-        String selected = app.isEnglish ? 'en' : 'ar';
-        bool muted = app.soundMuted ?? false;
-        bool privateProfile = app.profilePrivate ?? false;
         return StatefulBuilder(
           builder: (ctx, setSheet) {
-            bool biometricEnabled = app.biometricEnabled;
             return SafeArea(
               child: SingleChildScrollView(
                 padding: EdgeInsets.only(
@@ -966,82 +973,6 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                     ],
                     const SizedBox(height: 16),
-                    const Text('إعدادات التطبيق',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w900, fontSize: 15)),
-                    const SizedBox(height: 10),
-                    if (!androidArabicOnly) ...[
-                      const Text('اللغة',
-                          style: TextStyle(fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 8),
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(value: 'ar', label: Text('العربية')),
-                          ButtonSegment(value: 'en', label: Text('English')),
-                        ],
-                        selected: {selected},
-                        onSelectionChanged: (s) {
-                          selected = s.first;
-                          app.setLanguage(selected);
-                          setState(() {});
-                          setSheet(() {});
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    SwitchListTile(
-                      value: muted,
-                      onChanged: (v) {
-                        muted = v;
-                        app.setSoundMuted(v);
-                        setState(() {});
-                        setSheet(() {});
-                      },
-                      title: const Text('كتم الصوت'),
-                      subtitle: const Text('إيقاف المؤثرات الصوتية'),
-                    ),
-                    SwitchListTile(
-                      value: privateProfile,
-                      onChanged: (v) {
-                        privateProfile = v;
-                        app.setProfilePrivate(v);
-                        setState(() {});
-                        setSheet(() {});
-                      },
-                      title: const Text('إخفاء الملف الشخصي'),
-                      subtitle: const Text(
-                          'يخفي تفاصيلك العامة ويترك الإحصاءات الأساسية فقط'),
-                    ),
-                    SwitchListTile(
-                      value: biometricEnabled,
-                      onChanged: (v) async {
-                        if (v) {
-                          final available =
-                              await BiometricAuthService.isAvailable();
-                          if (!available) {
-                            if (mounted) {
-                              _msg('Face ID غير متاح على هذا الجهاز');
-                            }
-                            return;
-                          }
-
-                          final ok = await BiometricAuthService.authenticate(
-                            reason: 'فعّل Face ID للدخول إلى إنزلي',
-                          );
-                          if (!ok) return;
-                        }
-
-                        if (!ctx.mounted) return;
-                        app.setBiometricEnabled(v);
-                        biometricEnabled = v;
-                        if (mounted) setState(() {});
-                        setSheet(() {});
-                      },
-                      title: const Text('الدخول بـ Face ID'),
-                      subtitle:
-                          const Text('يفتح الجلسة المحفوظة على هذا الجهاز'),
-                    ),
-                    const SizedBox(height: 14),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -1403,6 +1334,20 @@ class _ProfilePageState extends State<ProfilePage> {
               key: const ValueKey('profile-dashboard'),
               padding: const EdgeInsets.fromLTRB(10, 12, 10, 28),
               children: [
+                if (app.phoneVerificationDueAt != null &&
+                    app.phoneVerifiedAt == null)
+                  Card(
+                      color: const Color(0xFF63401C),
+                      child: ListTile(
+                          title: const Text('وثّق رقمك خلال مهلة ٧ أيام'),
+                          subtitle: Text(
+                              'آخر موعد: ${app.phoneVerificationDueAt!.toLocal()}. عدم التوثيق يؤدي لحذف الحساب نهائيًا.'),
+                          trailing: const Icon(Icons.chevron_left),
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => AccountPhoneVerificationPage(
+                                      app: app))))),
                 _ProfileHero(
                   app: app,
                   name: meName,
@@ -1454,22 +1399,6 @@ class _ProfilePageState extends State<ProfilePage> {
                       onTap: () => _openAllAchievements(matches)),
                 ),
                 const SizedBox(height: 14),
-                _ProfileMenuTile(
-                    icon: Icons.person_outline_rounded,
-                    title: app.tr(ar: 'الملف الشخصي', en: 'Personal profile'),
-                    subtitle: app.tr(
-                        ar: 'تعديل البيانات والصورة',
-                        en: 'Edit your details and photo'),
-                    onTap: () => _openSettings(app)),
-                const SizedBox(height: 10),
-                _ProfileMenuTile(
-                    icon: Icons.settings_outlined,
-                    title: app.tr(ar: 'الإعدادات', en: 'Settings'),
-                    subtitle: app.tr(
-                        ar: 'الصوت والخصوصية والحساب',
-                        en: 'Sound, privacy and account'),
-                    onTap: () => _openSettings(app)),
-                const SizedBox(height: 10),
                 _ProfileMenuTile(
                     icon: Icons.help_outline_rounded,
                     title: app.tr(ar: 'مركز المساعدة', en: 'Help center'),
@@ -1649,7 +1578,7 @@ class _ProfilePageState extends State<ProfilePage> {
     for (final cat in app.games.values) {
       for (final g in cat) {
         if (!playedGames.contains(g)) continue;
-        final pearls = app.pearlsForGame(g);
+        final pearls = app.displayPearlsForGame(g);
         final badgeProgress = app.badgeProgressForGame(g);
         final played = app.winsOf(player, g) + app.lossesOf(player, g);
         final threshold = _badgeThresholdForGame(g, badgeProgress);
@@ -1666,7 +1595,7 @@ class _ProfilePageState extends State<ProfilePage> {
     }
     for (final g in playedGames) {
       if (entries.any((entry) => entry.gameId == g)) continue;
-      final pearls = app.pearlsForGame(g);
+      final pearls = app.displayPearlsForGame(g);
       final badgeProgress = app.badgeProgressForGame(g);
       final threshold = _badgeThresholdForGame(g, badgeProgress);
       entries.add(_GamePearlEntry(

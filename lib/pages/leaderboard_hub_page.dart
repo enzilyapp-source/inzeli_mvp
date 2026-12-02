@@ -4,9 +4,9 @@ import '../widgets/responsive_catalog_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../state.dart';
+import '../widgets/monthly_champions.dart';
 import '../api_leaderboard.dart';
 import '../api_dewanyah.dart';
-import '../api_user.dart';
 import '../api_room.dart';
 import 'player_profile_page.dart';
 import 'dewanyah_list_page.dart';
@@ -80,11 +80,9 @@ class _LeaderboardHubPageState extends State<LeaderboardHubPage> {
   String? _homeSelectedCategoryId;
   String? _homeSelectedGameId;
 
-  final PageController _regularPager = PageController();
   final PageController _dewPager = PageController();
   bool _tutorialShown = false;
 
-  int _regularPage = 0;
   int _dewPage = 0;
 
   final TextEditingController _dewNameCtrl = TextEditingController();
@@ -114,7 +112,6 @@ class _LeaderboardHubPageState extends State<LeaderboardHubPage> {
   @override
   void dispose() {
     widget.app.removeListener(_onAppChanged);
-    _regularPager.dispose();
     _dewPager.dispose();
     _dewNameCtrl.dispose();
     _dewContactCtrl.dispose();
@@ -164,9 +161,9 @@ class _LeaderboardHubPageState extends State<LeaderboardHubPage> {
     }
   }
 
-  Map<String, List<String>> get _gameMap => widget.app.games;
+  Map<String, List<String>> get _gameMap => widget.app.mainGames;
 
-  List<String> get _categories => widget.app.categories;
+  List<String> get _categories => widget.app.mainGames.keys.toList();
 
   String _categoryForGame(String gameId) {
     for (final entry in _gameMap.entries) {
@@ -503,45 +500,43 @@ class _LeaderboardHubPageState extends State<LeaderboardHubPage> {
     if (display.isEmpty || display == '—') return;
 
     final uid = (row['userId'] ?? row['id'] ?? '').toString();
-    widget.app.upsertUserProfile(display, {
+    final profileKey = uid.isNotEmpty ? uid : display;
+    widget.app.upsertUserProfile(profileKey, {
+      ...?widget.app.userProfiles[profileKey],
       if (uid.isNotEmpty) 'id': uid,
       'publicId': row['publicId'],
       'displayName': display,
-      'avatarUrl': row['avatarUrl'] ?? row['avatarPath'] ?? row['avatar'],
-      'avatarBase64': row['avatarBase64'],
-      'themeId': row['themeId'],
+      if (row.containsKey('avatarUrl') ||
+          row.containsKey('avatarPath') ||
+          row.containsKey('avatar'))
+        'avatarUrl': row['avatarUrl'] ?? row['avatarPath'] ?? row['avatar'],
+      if (row.containsKey('avatarBase64')) 'avatarBase64': row['avatarBase64'],
+      if (row.containsKey('themeId')) 'themeId': row['themeId'],
+      if (row.containsKey('frameId')) 'frameId': row['frameId'],
+      if (row.containsKey('cardId')) 'cardId': row['cardId'],
     });
-    widget.app.upsertUserStats(display, {
-      if (uid.isNotEmpty) 'id': uid,
-      'publicId': row['publicId'],
-      'wins': (row['wins'] as num?)?.toInt() ?? 0,
-      'losses': (row['losses'] as num?)?.toInt() ?? 0,
-      'gamePearls': {
-        if (spec.gameId.trim().isNotEmpty && spec.gameId != '—')
-          spec.gameId: (row['pearls'] as num?)?.toInt() ?? 0,
-      },
-    });
-
-    if (uid.isNotEmpty) {
-      try {
-        final stats = await getUserStats(
-          uid,
-          token: widget.app.token,
-          gameId: spec.gameId == '—' ? widget.app.selectedGame : spec.gameId,
-        );
-        if (stats != null) {
-          widget.app.upsertUserStats(display, stats);
-        }
-      } catch (_) {
-        // The row data is enough to open the profile if the stats lookup fails.
-      }
+    // A leaderboard row is partial; keep an existing complete profile snapshot.
+    if (!widget.app.userStats.containsKey(profileKey)) {
+      widget.app.upsertUserStats(profileKey, {
+        if (uid.isNotEmpty) 'id': uid,
+        'publicId': row['publicId'],
+        'wins': (row['wins'] as num?)?.toInt() ?? 0,
+        'losses': (row['losses'] as num?)?.toInt() ?? 0,
+        'gamePearls': {
+          if (spec.gameId.trim().isNotEmpty && spec.gameId != '—')
+            spec.gameId: (row['pearls'] as num?)?.toInt() ?? 0,
+        },
+      });
     }
 
     if (!mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PlayerProfilePage(app: widget.app, playerName: display),
+        builder: (_) => PlayerProfilePage(
+            app: widget.app,
+            playerName: display,
+            userId: uid.isNotEmpty ? uid : null),
       ),
     );
   }
@@ -858,24 +853,6 @@ class _LeaderboardHubPageState extends State<LeaderboardHubPage> {
     });
   }
 
-  Widget _buildHomeCategories() =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        GameSectionHeading(
-            widget.app.tr(ar: 'فئات الألعاب', en: 'Game categories')),
-        GameCategoryStrip(
-            app: widget.app,
-            categories: _categories,
-            selected: _homeSelectedCategoryId,
-            onSelected: (category) {
-              setState(() {
-                _homeSelectedCategoryId = category;
-                _homeSelectedGameId = null;
-              });
-              _openQuickGamePicker(join: false);
-            }),
-        const SizedBox(height: 20),
-      ]);
-
   Widget _buildCurrentRoomSection() {
     final code = widget.app.roomCode;
     if (code == null || code.isEmpty) {
@@ -1001,7 +978,7 @@ class _LeaderboardHubPageState extends State<LeaderboardHubPage> {
 
   List<_BoardSpec> _regularBoards(AppState app) {
     final games = <String>{};
-    for (final list in app.games.values) {
+    for (final list in app.mainGames.values) {
       games.addAll(list);
     }
     if (games.isEmpty) return const [];
@@ -1230,7 +1207,6 @@ class _LeaderboardHubPageState extends State<LeaderboardHubPage> {
     final app = widget.app;
     final onSurface = Theme.of(context).colorScheme.onSurface;
 
-    final regularSpecs = _regularBoards(app);
     final dewSpecs = _dewBoards();
     final sponsorOnlyMode = widget.initialTab == 1;
 
@@ -1248,45 +1224,17 @@ class _LeaderboardHubPageState extends State<LeaderboardHubPage> {
       children: [
         _buildCurrentRoomSection(),
         _buildQuickHomeBar(),
-        if (tab == 0) _buildHomeCategories(),
         const SizedBox(height: 10),
         if (tab == 0) ...[
-          Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    Text(app.tr(ar: 'أفضل اللاعبين', en: 'Top players'),
-                        style: const TextStyle(
-                            fontSize: 22,
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900)),
-                    OutlinedButton.icon(
-                        onPressed: regularSpecs.isEmpty
-                            ? null
-                            : () => _openBoardDetail(regularSpecs,
-                                _regularPage.clamp(0, regularSpecs.length - 1)),
-                        icon: const Icon(Icons.emoji_events_outlined, size: 18),
-                        label: Text(
-                            app.tr(ar: 'عرض الترتيب', en: 'View rankings')),
-                        style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFFFFB329),
-                            side: const BorderSide(color: Color(0xFFE49A2C)),
-                            shape: const StadiumBorder())),
-                  ])),
-          _LeaderboardPager(
-            controller: _regularPager,
-            current: _regularPage,
-            specs: regularSpecs,
-            onPageChanged: (i) => setState(() => _regularPage = i),
-            onOpen: (i) => _openBoardDetail(regularSpecs, i),
-            onOpenPlayer: _openBoardPlayerProfile,
-            currentUserId: app.userId,
-            currentPlayerName: app.displayName ?? app.name,
-          ),
+          MonthlyChampions(app: app),
+          TextButton.icon(
+              onPressed: () {
+                final boards = _regularBoards(app);
+                if (boards.isNotEmpty) _openBoardDetail(boards, 0);
+              },
+              icon: const Icon(Icons.leaderboard_outlined),
+              label: Text(app.tr(
+                  ar: 'ترتيب الشهر الحالي', en: 'Current month rankings'))),
         ] else if (tab == 1) ...[
           _buildSponsorComingSoon(),
         ] else ...[

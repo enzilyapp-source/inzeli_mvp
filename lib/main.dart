@@ -1135,7 +1135,7 @@ class _TopProfileCard extends StatelessWidget {
       summaries.add(_MainGameSummary(
         gameId: gameId,
         label: app.gameLabel(gameId),
-        pearls: app.pearlsForGame(gameId),
+        pearls: app.displayPearlsForGame(gameId),
         badgeProgress: app.badgeProgressForGame(gameId),
         playedCount: math.max(statsPlayed, timelinePlayed),
       ));

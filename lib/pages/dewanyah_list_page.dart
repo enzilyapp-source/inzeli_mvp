@@ -8,7 +8,6 @@ import 'package:geolocator/geolocator.dart';
 
 import '../api_dewanyah.dart';
 import '../api_room.dart';
-import '../api_user.dart';
 import '../local_game_notifications.dart';
 import '../sfx.dart';
 import '../state.dart';
@@ -972,43 +971,43 @@ class _DewanyahListPageState extends State<DewanyahListPage> {
     if (display.isEmpty || display == '—') return;
 
     final uid = (row['userId'] ?? row['id'] ?? '').toString();
-    widget.app.upsertUserProfile(display, {
+    final profileKey = uid.isNotEmpty ? uid : display;
+    widget.app.upsertUserProfile(profileKey, {
+      ...?widget.app.userProfiles[profileKey],
       if (uid.isNotEmpty) 'id': uid,
       'publicId': row['publicId'],
       'displayName': display,
-      'avatarUrl': row['avatarUrl'] ?? row['avatarPath'] ?? row['avatar'],
-      'avatarBase64': row['avatarBase64'],
-      'themeId': row['themeId'],
+      if (row.containsKey('avatarUrl') ||
+          row.containsKey('avatarPath') ||
+          row.containsKey('avatar'))
+        'avatarUrl': row['avatarUrl'] ?? row['avatarPath'] ?? row['avatar'],
+      if (row.containsKey('avatarBase64')) 'avatarBase64': row['avatarBase64'],
+      if (row.containsKey('themeId')) 'themeId': row['themeId'],
+      if (row.containsKey('frameId')) 'frameId': row['frameId'],
+      if (row.containsKey('cardId')) 'cardId': row['cardId'],
     });
-    widget.app.upsertUserStats(display, {
-      if (uid.isNotEmpty) 'id': uid,
-      'publicId': row['publicId'],
-      'wins': (row['wins'] as num?)?.toInt() ?? 0,
-      'losses': (row['losses'] as num?)?.toInt() ?? 0,
-      'gamePearls': {
-        if (gameId.trim().isNotEmpty)
-          gameId: (row['pearls'] as num?)?.toInt() ?? 0,
-      },
-    });
-
-    if (uid.isNotEmpty) {
-      try {
-        final stats = await getUserStats(
-          uid,
-          token: widget.app.token,
-          gameId: gameId.isEmpty ? widget.app.selectedGame : gameId,
-        );
-        if (stats != null) widget.app.upsertUserStats(display, stats);
-      } catch (_) {
-        // The leaderboard row still gives enough context to open the profile.
-      }
+    // A leaderboard row is partial; keep an existing complete profile snapshot.
+    if (!widget.app.userStats.containsKey(profileKey)) {
+      widget.app.upsertUserStats(profileKey, {
+        if (uid.isNotEmpty) 'id': uid,
+        'publicId': row['publicId'],
+        'wins': (row['wins'] as num?)?.toInt() ?? 0,
+        'losses': (row['losses'] as num?)?.toInt() ?? 0,
+        'gamePearls': {
+          if (gameId.trim().isNotEmpty)
+            gameId: (row['pearls'] as num?)?.toInt() ?? 0,
+        },
+      });
     }
 
     if (!mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PlayerProfilePage(app: widget.app, playerName: display),
+        builder: (_) => PlayerProfilePage(
+            app: widget.app,
+            playerName: display,
+            userId: uid.isNotEmpty ? uid : null),
       ),
     );
   }

@@ -64,11 +64,11 @@ class OneSignalBridge {
     if (_initialized) return;
 
     try {
-      OneSignal.Debug.setLogLevel(
+      await OneSignal.Debug.setLogLevel(
         kDebugMode ? OSLogLevel.verbose : OSLogLevel.none,
       );
-      OneSignal.Debug.setAlertLevel(OSLogLevel.none);
-      OneSignal.initialize(_appId);
+      await OneSignal.Debug.setAlertLevel(OSLogLevel.none);
+      await OneSignal.initialize(_appId);
       OneSignal.User.pushSubscription.addObserver((state) {
         if (kDebugMode) {
           debugPrint(

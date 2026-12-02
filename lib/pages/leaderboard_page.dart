@@ -20,7 +20,7 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
     super.initState();
     final app = widget.app;
     final all = <String>{};
-    for (final list in app.games.values) {
+    for (final list in app.mainGames.values) {
       all.addAll(list);
     }
     _games = all.toList();
@@ -55,7 +55,8 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                   style: const TextStyle(fontWeight: FontWeight.w900),
                 ),
               ),
-              Text('${_pageIndex + 1}/${_games.length}', style: const TextStyle(color: Colors.white70)),
+              Text('${_pageIndex + 1}/${_games.length}',
+                  style: const TextStyle(color: Colors.white70)),
             ],
           ),
         ),
@@ -96,7 +97,8 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
   void _openPlayer(String name) {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => PlayerProfilePage(app: widget.app, playerName: name)),
+      MaterialPageRoute(
+          builder: (_) => PlayerProfilePage(app: widget.app, playerName: name)),
     );
   }
 }
@@ -105,7 +107,8 @@ class _GameLeaderboard extends StatelessWidget {
   final AppState app;
   final String game;
   final void Function(String name) onOpenPlayer;
-  const _GameLeaderboard({required this.app, required this.game, required this.onOpenPlayer});
+  const _GameLeaderboard(
+      {required this.app, required this.game, required this.onOpenPlayer});
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +122,9 @@ class _GameLeaderboard extends StatelessWidget {
           return Center(child: Text('خطأ: ${snap.error}'));
         }
         final rows = snap.data ?? const <LBRow>[];
-        if (rows.isEmpty) return const Center(child: Text('ما فيه نتائج لهاللعبة بعد'));
+        if (rows.isEmpty) {
+          return const Center(child: Text('ما فيه نتائج لهاللعبة بعد'));
+        }
 
         return Padding(
           padding: const EdgeInsets.all(12.0),
@@ -153,7 +158,8 @@ class _PlayerPearlRow extends StatelessWidget {
   final LBRow row;
   final int rank;
   final VoidCallback onTap;
-  const _PlayerPearlRow({required this.row, required this.rank, required this.onTap});
+  const _PlayerPearlRow(
+      {required this.row, required this.rank, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -179,7 +185,9 @@ class _PlayerPearlRow extends StatelessWidget {
           color: Colors.white.withValues(alpha: 0.06),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isTop ? const Color(0xFFFFA53A) : Colors.white.withValues(alpha: 0.1),
+            color: isTop
+                ? const Color(0xFFFFA53A)
+                : Colors.white.withValues(alpha: 0.1),
             width: isTop ? 2 : 1,
           ),
         ),
@@ -194,7 +202,8 @@ class _PlayerPearlRow extends StatelessWidget {
                     top: -6,
                     right: -6,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
                         color: const Color(0xFFFFA53A),
                         borderRadius: BorderRadius.circular(10),
@@ -234,7 +243,8 @@ class _PlayerPearlRow extends StatelessWidget {
                 children: [
                   const Icon(Icons.diamond, size: 16, color: Color(0xFFFFC16B)),
                   const SizedBox(width: 6),
-                  Text('${row.pts}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  Text('${row.pts}',
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
                 ],
               ),
             ),
@@ -244,6 +254,5 @@ class _PlayerPearlRow extends StatelessWidget {
     );
   }
 }
-
 
 //leaderboard_page.dart

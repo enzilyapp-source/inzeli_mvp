@@ -4,6 +4,21 @@ import 'package:http/http.dart' as http;
 import 'api_base.dart';
 
 class ApiLeaderboard {
+  static Future<List<Map<String, dynamic>>> monthly(
+      {required int seasonYm, required String gameId, String? token}) async {
+    final uri = Uri.parse('$apiBase/leaderboard/monthly')
+        .replace(queryParameters: {'seasonYm': '$seasonYm', 'gameId': gameId});
+    final res = await http.get(uri,
+        headers: {if (token != null) 'Authorization': 'Bearer $token'});
+    final body = jsonDecode(res.body);
+    if (res.statusCode != 200 || body is! Map || body['ok'] != true) {
+      throw Exception('MONTHLY_UNAVAILABLE');
+    }
+    return ((body['data']?['rows'] as List?) ?? [])
+        .map((r) => Map<String, dynamic>.from(r))
+        .toList();
+  }
+
   static Future<List<Map<String, dynamic>>> globalTop(
       {String? token, int limit = 30, String? gameId}) async {
     final uri = gameId == null || gameId.isEmpty

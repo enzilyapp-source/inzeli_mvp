@@ -28,6 +28,27 @@
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
 	<string>Main</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneClassName</key>
+					<string>UIWindowScene</string>
+					<key>UISceneDelegateClassName</key>
+					<string>FlutterSceneDelegate</string>
+					<key>UISceneConfigurationName</key>
+					<string>flutter</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
@@ -51,5 +72,18 @@
 	<string>نستخدم الموقع للتأكد أن اللاعبين قريبون من بعض (حوالي ١٠٠ متر) قبل بدء اللعب.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>نستخدم Face ID لفتح حسابك في إنزلي بسرعة وأمان على هذا الجهاز.</string>
+	<key>GIDClientID</key>
+	<string>892197937808-4o74965k9j1ohtl2ukdbb3g9hc78m4dg.apps.googleusercontent.com</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>enzily.google.signin</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.892197937808-4o74965k9j1ohtl2ukdbb3g9hc78m4dg</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

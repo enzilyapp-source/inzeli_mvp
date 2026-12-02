@@ -2,34 +2,10 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import '../api_user.dart';
+import '../widgets/rank_identity.dart';
 import '../state.dart';
 import '../widgets/challenge_rank_visuals.dart';
-
-const Map<String, String> _playerProfileGameSvgAssetById = <String, String>{
-  'قدم': 'lib/assets/games_svg/games-01.svg',
-  'طائره': 'lib/assets/games_svg/games-02.svg',
-  'سله': 'lib/assets/games_svg/games-03.svg',
-  'دفان': 'lib/assets/games_svg/games-26.svg',
-  'تنس ارضي': 'lib/assets/games_svg/games-05.svg',
-  'بيبيفوت': 'lib/assets/games_svg/games-06.svg',
-  'بادل': 'lib/assets/games_svg/games-07.svg',
-  'بلوت': 'lib/assets/games_svg/games-24.svg',
-  'هند': 'lib/assets/games_svg/games-09.svg',
-  'كوت': 'lib/assets/games_svg/games-08.svg',
-  'سبيتة': 'lib/assets/games_svg/games-25.svg',
-  'بولنج': 'lib/assets/games_svg/games-16.svg',
-  'بلياردو': 'lib/assets/games_svg/games-15.svg',
-  'تنس طاولة': 'lib/assets/games_svg/games-17.svg',
-  'شطرنج': 'lib/assets/games_svg/games-18.svg',
-  'تريكس': 'lib/assets/games_svg/games-11.svg',
-  'دامه': 'lib/assets/games_svg/games-19.svg',
-  'كيرم': 'lib/assets/games_svg/games-20.svg',
-  'دومنه': 'lib/assets/games_svg/games-21.svg',
-  'طاوله': 'lib/assets/games_svg/games-22.svg',
-  'اونو': 'lib/assets/games_svg/games-13.svg',
-  'جاكارو': 'lib/assets/games_svg/games-23.svg',
-};
 
 class PlayerProfilePage extends StatefulWidget {
   final AppState app;
@@ -44,16 +20,78 @@ class PlayerProfilePage extends StatefulWidget {
 
 class _PlayerProfilePageState extends State<PlayerProfilePage> {
   bool _showAllMatches = false;
+  Map<String, dynamic>? _remote;
+  bool _loading = false;
+  int _requestGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshProfile();
+  }
+
+  @override
+  void didUpdateWidget(covariant PlayerProfilePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.userId != widget.userId ||
+        oldWidget.playerName != widget.playerName) {
+      _remote = null;
+      _refreshProfile();
+    }
+  }
+
+  String? get _targetUserId {
+    final app = widget.app;
+    final cached = app.userProfiles[widget.playerName];
+    final stats = app.userStats[widget.playerName];
+    final id = widget.userId ??
+        cached?['id']?.toString() ??
+        stats?['userId']?.toString() ??
+        stats?['id']?.toString();
+    if (id != null && id.isNotEmpty) return id;
+    if (widget.playerName == app.displayName || widget.playerName == app.name) {
+      return app.userId;
+    }
+    return null;
+  }
+
+  Future<void> _refreshProfile() async {
+    final generation = ++_requestGeneration;
+    final id = _targetUserId;
+    if (id == null) {
+      _loading = false;
+      return;
+    }
+    _loading = true;
+    try {
+      final data = await getUserStats(id, token: widget.app.token);
+      if (!mounted || generation != _requestGeneration || id != _targetUserId) {
+        return;
+      }
+      if (data != null && (data['userId'] ?? data['id'])?.toString() == id) {
+        // Public snapshots are bound to the viewed account, never the viewer.
+        _remote = Map<String, dynamic>.from(data);
+        widget.app.upsertUserProfile(id, {...data, 'id': id});
+        widget.app.upsertUserStats(id, data);
+      }
+    } catch (_) {
+      // Keep cached cosmetics when the profile lookup is unavailable.
+    } finally {
+      if (mounted && generation == _requestGeneration) {
+        setState(() => _loading = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final playerName = widget.playerName;
-    const headerBg = Color(0xFF1E2F4D);
     const cardBg = Color(0xFF132339);
     String norm(String? s) => (s ?? '').trim().toLowerCase();
     final app = widget.app;
-    final isMe = widget.userId != null
-        ? widget.userId == app.userId
+    final viewedUserId = _targetUserId;
+    final isMe = viewedUserId != null
+        ? viewedUserId == app.userId
         : norm(playerName) == norm(app.displayName) ||
             norm(playerName) == norm(app.name) ||
             norm(playerName) == norm(app.email) ||
@@ -61,11 +99,27 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
             norm(playerName) == norm(app.publicId);
     final isPrivate = (app.profilePrivate ?? false) && !isMe;
     final profileKey =
-        widget.userId ?? (isMe ? (app.displayName ?? playerName) : playerName);
-    Map<String, dynamic>? backendProfile;
-    if (app.userProfiles.containsKey(profileKey)) {
-      backendProfile = app.userProfiles[profileKey];
+        viewedUserId ?? (isMe ? (app.displayName ?? playerName) : playerName);
+    Map<String, dynamic>? backendProfile = app.userProfiles[profileKey];
+    // Legacy callers used display-name keys; do not confuse namesakes.
+    final legacy = app.userProfiles[playerName];
+    if (backendProfile == null &&
+        (viewedUserId == null || legacy?['id'] == viewedUserId)) {
+      backendProfile = legacy;
     }
+    Map<String, dynamic>? stats = app.userStats[profileKey];
+    final legacyStats = app.userStats[playerName];
+    if (stats == null &&
+        (viewedUserId == null ||
+            (legacyStats?['userId'] ?? legacyStats?['id']) == viewedUserId)) {
+      stats = legacyStats;
+    }
+    final identity = <String, dynamic>{
+      ...?backendProfile,
+      ...?stats,
+      ...?_remote
+    };
+    if (_remote != null) stats = _remote;
     final p = app.profile(profileKey) ??
         (backendProfile != null
             ? PlayerProfile(
@@ -85,7 +139,6 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
                 themeId: app.themeId,
               )
             : null);
-    final stats = app.userStats[profileKey];
     final game = app.selectedGame ?? '';
     final w = (stats?['wins'] as num?)?.toInt() ?? app.winsOf(profileKey, game);
     final l =
@@ -95,17 +148,20 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
     final notFound =
         p == null && stats == null && backendProfile == null && !isMe;
     final publicUsername =
-        isMe ? app.username : backendProfile?['username']?.toString();
+        isMe ? app.username : identity['username']?.toString();
     final displayId = isMe
         ? (app.publicId ?? app.userId ?? '')
-        : (stats?['publicId']?.toString() ?? stats?['id']?.toString() ?? '');
+        : (identity['publicId']?.toString() ??
+            identity['userId']?.toString() ??
+            identity['id']?.toString() ??
+            '');
 
     Map<String, int> pearls = {};
     final gp = stats?['gamePearls'];
     if (gp is Map) {
       pearls =
           gp.map((k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0));
-    } else {
+    } else if (isMe) {
       pearls = app.gamePearls;
     }
 
@@ -115,12 +171,26 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
       badgeProgress = rawBadgeProgress.map(
         (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
       );
-    } else if (isMe || app.gameBadgeProgress.isNotEmpty) {
+    } else if (isMe) {
       badgeProgress = app.gameBadgeProgress;
     }
 
-    final favoriteGame =
-        _favoriteGame(pearls, badgeProgress, matches, profileKey, app);
+    // The public profile shows retained rank pearls, never a spendable balance.
+    pearls = {
+      for (final g in {...pearls.keys, ...badgeProgress.keys})
+        g: math.max(pearls[g] ?? 5,
+            (badgeProgress[g] ?? 5) >= 10 ? badgeProgress[g]! : 5)
+    };
+
+    final remotePlayed =
+        (identity['playedGames'] as List?)?.map((g) => g.toString()).toSet() ??
+            <String>{};
+    final gameStats = identity['gameStats'] is Map
+        ? Map<String, dynamic>.from(identity['gameStats'] as Map)
+        : <String, dynamic>{};
+    final favoriteGame = _favoriteGame(
+        pearls, badgeProgress, matches, profileKey, app,
+        serverPlayed: remotePlayed, gameStats: gameStats);
     final topGame = favoriteGame.label;
     final topPearls = favoriteGame.pearls;
     final rankVisual = playerRankForThreshold(
@@ -131,6 +201,7 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
       matches,
       profileKey,
       app,
+      serverPlayed: remotePlayed,
     );
     final showMoreVisible = matches.length > 10;
     final visibleMatches =
@@ -138,10 +209,25 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
 
     // avatar & theme
     ImageProvider? avatarImage;
-    final avatarB64 =
-        backendProfile?['avatarBase64']?.toString() ?? p?.avatarBase64;
-    final avatarUrl = backendProfile?['avatarUrl']?.toString() ?? p?.avatarUrl;
-    final themeId = backendProfile?['themeId']?.toString() ?? p?.themeId;
+    final avatarB64 = identity.containsKey('avatarBase64')
+        ? identity['avatarBase64']?.toString()
+        : p?.avatarBase64;
+    final avatarUrl = identity.containsKey('avatarPath')
+        ? identity['avatarPath']?.toString()
+        : identity.containsKey('avatarUrl')
+            ? identity['avatarUrl']?.toString()
+            : p?.avatarUrl;
+    final themeId = identity.containsKey('themeId')
+        ? (identity['themeId'] ?? identity['frameId'])?.toString()
+        : p?.themeId;
+    final cardId = identity.containsKey('cardId')
+        ? identity['cardId']?.toString()
+        : (isMe ? app.cardId : null);
+    final banner = rankIdentityForBanner(cardId);
+    final headerHeight = 112 +
+        MediaQuery.textScalerOf(context).scale(18) * 2.6 +
+        MediaQuery.textScalerOf(context).scale(12) * 1.4 +
+        80;
     if (avatarB64 != null && avatarB64.isNotEmpty) {
       try {
         avatarImage = MemoryImage(base64Decode(avatarB64));
@@ -156,23 +242,34 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
+          if (_loading)
+            const LinearProgressIndicator(
+                key: ValueKey('public-player-loading')),
           // Hero card
           Card(
+            key: const ValueKey('public-player-hero'),
             elevation: 6,
             clipBehavior: Clip.none,
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
             child: SizedBox(
-              height: 170,
+              height: headerHeight,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   Container(
                     decoration: BoxDecoration(
-                      color: headerBg,
+                      color: profileBaseColor(cardId),
                       borderRadius: BorderRadius.circular(24),
                     ),
                   ),
+                  if (banner != null)
+                    Positioned.fill(
+                        child: ClipRRect(
+                            borderRadius: BorderRadius.circular(24),
+                            child: CustomPaint(
+                                key: const ValueKey('public-player-banner'),
+                                painter: RankBannerPainter(banner)))),
                   Positioned(
                     left: 12,
                     bottom: -18,
@@ -187,6 +284,8 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
                     left: 12,
                     child: _PlayerGameRankBadge(
                       rank: rankVisual,
+                      threshold: AppState.badgeThresholdForPearls(
+                          favoriteGame.badgeProgress),
                       gameId: favoriteGame.gameId,
                       gameLabel: favoriteGame.label,
                     ),
@@ -199,61 +298,66 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
                       size: 44,
                     ),
                   ),
-                  Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        buildAvatarThemeWidget(
-                          themeId: themeId,
-                          size: 112,
-                          animate: true,
-                          child: CircleAvatar(
-                            radius: 48,
-                            backgroundImage: avatarImage,
-                            backgroundColor:
-                                Colors.white.withValues(alpha: 0.12),
-                            child: avatarImage == null
-                                ? Text(
-                                    _initials(playerName),
-                                    style: const TextStyle(
-                                        fontSize: 28,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.white),
-                                  )
-                                : null,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          playerName,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 18,
-                            color: Colors.white,
-                          ),
-                        ),
-                        if (displayId.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            publicUsername != null
-                                ? '@$publicUsername'
-                                : _shortId(displayId),
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: .72),
-                              fontSize: 12,
-                              letterSpacing: 0.3,
+                  Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 52, 12, 18),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            buildAvatarThemeWidget(
+                              themeId: themeId,
+                              size: 112,
+                              animate: true,
+                              child: CircleAvatar(
+                                radius: 48,
+                                backgroundImage: avatarImage,
+                                backgroundColor:
+                                    Colors.white.withValues(alpha: 0.12),
+                                child: avatarImage == null
+                                    ? Text(
+                                        _initials(playerName),
+                                        style: const TextStyle(
+                                            fontSize: 28,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white),
+                                      )
+                                    : null,
+                              ),
                             ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
+                            const SizedBox(height: 10),
+                            Text(
+                              playerName,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                            if (displayId.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                publicUsername != null
+                                    ? '@$publicUsername'
+                                    : _shortId(displayId),
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: .72),
+                                  fontSize: 12,
+                                  letterSpacing: 0.3,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      )),
                 ],
               ),
             ),
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 28),
 
           Card(
             color: cardBg,
@@ -436,13 +540,14 @@ int _timelinePlayedCount(
 }
 
 _PlayerGameSummary _favoriteGame(
-  Map<String, int> pearls,
-  Map<String, int> badgeProgress,
-  List<TimelineEntry> matches,
-  String player,
-  AppState app,
-) {
-  final played = _playedGameIds(matches, player, app);
+    Map<String, int> pearls,
+    Map<String, int> badgeProgress,
+    List<TimelineEntry> matches,
+    String player,
+    AppState app,
+    {Set<String> serverPlayed = const {},
+    Map<String, dynamic> gameStats = const {}}) {
+  final played = {..._playedGameIds(matches, player, app), ...serverPlayed};
   final gameIds = <String>{
     ...played,
     ...pearls.keys,
@@ -455,16 +560,20 @@ _PlayerGameSummary _favoriteGame(
   for (final raw in gameIds) {
     final gameId = raw.trim();
     if (gameId.isEmpty) continue;
-    final playedCount = _timelinePlayedCount(matches, player, gameId, app);
+    final recorded = gameStats[gameId];
+    final recordedCount = recorded is Map
+        ? ((recorded['wins'] as num?)?.toInt() ?? 0) +
+            ((recorded['losses'] as num?)?.toInt() ?? 0)
+        : 0;
+    final playedCount = math.max(
+        _timelinePlayedCount(matches, player, gameId, app), recordedCount);
     final active = played.contains(gameId) || playedCount > 0;
     if (!active && !pearls.containsKey(gameId)) continue;
     summaries.add(_PlayerGameSummary(
       gameId: gameId,
       label: app.gameLabel(gameId),
-      pearls: pearls[gameId] ?? app.pearlsForGame(gameId),
-      badgeProgress: badgeProgress[gameId] ??
-          pearls[gameId] ??
-          app.badgeProgressForGame(gameId),
+      pearls: pearls[gameId] ?? 0,
+      badgeProgress: badgeProgress[gameId] ?? pearls[gameId] ?? 0,
       playedCount: playedCount,
     ));
   }
@@ -492,13 +601,10 @@ _PlayerGameSummary _favoriteGame(
   return summaries.first;
 }
 
-List<_PlayerEarnedBadgeEntry> _earnedBadgeEntries(
-  Map<String, int> pearls,
-  List<TimelineEntry> matches,
-  String player,
-  AppState app,
-) {
-  final played = _playedGameIds(matches, player, app);
+List<_PlayerEarnedBadgeEntry> _earnedBadgeEntries(Map<String, int> pearls,
+    List<TimelineEntry> matches, String player, AppState app,
+    {Set<String> serverPlayed = const {}}) {
+  final played = {..._playedGameIds(matches, player, app), ...serverPlayed};
   final entries = <_PlayerEarnedBadgeEntry>[];
   for (final entry in pearls.entries) {
     final gameId = entry.key.trim();
@@ -622,54 +728,15 @@ class _PlayerEarnedBadgeEntry {
   });
 }
 
-class _PlayerGameIconBadge extends StatelessWidget {
-  final String gameId;
-  final double size;
-  final Color? iconColor;
-  final Color backgroundColor;
-
-  const _PlayerGameIconBadge({
-    required this.gameId,
-    this.size = 22,
-    this.iconColor,
-    this.backgroundColor = Colors.white,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final asset = _playerProfileGameSvgAssetById[gameId];
-    return Container(
-      width: size,
-      height: size,
-      padding: EdgeInsets.all(size * 0.16),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        shape: BoxShape.circle,
-      ),
-      child: asset == null
-          ? Icon(
-              Icons.sports_esports_rounded,
-              size: size * 0.62,
-              color: iconColor ?? const Color(0xFF1E2F4D),
-            )
-          : SvgPicture.asset(
-              asset,
-              fit: BoxFit.contain,
-              colorFilter: iconColor == null
-                  ? null
-                  : ColorFilter.mode(iconColor!, BlendMode.srcIn),
-            ),
-    );
-  }
-}
-
 class _PlayerGameRankBadge extends StatelessWidget {
   final PlayerRank rank;
+  final int threshold;
   final String gameId;
   final String gameLabel;
 
   const _PlayerGameRankBadge({
     required this.rank,
+    required this.threshold,
     required this.gameId,
     required this.gameLabel,
   });
@@ -696,12 +763,7 @@ class _PlayerGameRankBadge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _PlayerGameIconBadge(
-              gameId: gameId,
-              size: 24,
-              iconColor: const Color(0xFF1E2F4D),
-              backgroundColor: Colors.white.withValues(alpha: 0.92),
-            ),
+            RankMedal(threshold: threshold, size: 24),
             const SizedBox(width: 7),
             Flexible(
               child: Text(
@@ -765,49 +827,10 @@ class _PlayerEarnedBadgeCircle extends StatelessWidget {
   const _PlayerEarnedBadgeCircle({required this.badge, this.size = 44});
 
   @override
-  Widget build(BuildContext context) {
-    final rank = playerRankForThreshold(badge.threshold);
-    final rankData = getRankData(rank);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: rankData.colors,
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-        ),
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.white, width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: rankData.colors.last.withValues(alpha: 0.32),
-            blurRadius: 10,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Icon(
-            rankData.icon,
-            size: size * 0.48,
-            color: Colors.white.withValues(alpha: 0.92),
-          ),
-          PositionedDirectional(
-            end: size * 0.05,
-            bottom: size * 0.05,
-            child: _PlayerGameIconBadge(
-              gameId: badge.gameId,
-              size: size * 0.42,
-              iconColor: const Color(0xFF1E2F4D),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+      label:
+          '${badge.gameLabel} • ${getRankData(playerRankForThreshold(badge.threshold)).arabic}',
+      child: RankMedal(threshold: badge.threshold, size: size));
 }
 
 class _PearlCircleGrid extends StatelessWidget {

@@ -3,16 +3,26 @@ import UIKit
 import UserNotifications
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    GeneratedPluginRegistrant.register(with: self)
-    if let controller = window?.rootViewController as? FlutterViewController {
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  // Scenes create the storyboard's engine after didFinishLaunching. Register
+  // plugins and our timer notification channel against that engine, without
+  // depending on AppDelegate.window (which is nil under the scene lifecycle).
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    registerGameNotifications(messenger: engineBridge.applicationRegistrar.messenger())
+  }
+
+  private func registerGameNotifications(messenger: FlutterBinaryMessenger) {
       let channel = FlutterMethodChannel(
         name: "com.enzily.app/game_notifications",
-        binaryMessenger: controller.binaryMessenger
+        binaryMessenger: messenger
       )
       channel.setMethodCallHandler { call, result in
         let args = call.arguments as? [String: Any] ?? [:]
@@ -44,8 +54,6 @@ import UserNotifications
           result(FlutterMethodNotImplemented)
         }
       }
-    }
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
   private func requestNotificationPermission(_ result: @escaping FlutterResult) {

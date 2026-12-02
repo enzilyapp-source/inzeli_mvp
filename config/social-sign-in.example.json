@@ -1,0 +1,8 @@
+{
+  "SOCIAL_AUTH_ENABLED": false,
+  "GOOGLE_SERVER_CLIENT_ID": "",
+  "GOOGLE_IOS_CLIENT_ID": "",
+  "APPLE_SIGN_IN_ENABLED": false,
+  "APPLE_SERVICE_ID": "",
+  "APPLE_REDIRECT_URI": "https://inzeli-api-6heq.onrender.com/api/auth/social/apple/callback"
+}

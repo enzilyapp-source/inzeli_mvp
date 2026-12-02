@@ -89,8 +89,8 @@ class _GamesPageState extends State<GamesPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // إذا ما في اختيار سابق، نختار أول كاتيجوري
-      if (app.selectedCategory == null && app.categories.isNotEmpty) {
-        app.setSelectedGame(null, category: app.categories.first);
+      if (app.selectedCategory == null && app.mainGames.isNotEmpty) {
+        app.setSelectedGame(null, category: app.mainGames.keys.first);
       }
       // لو في Game محفوظة، نخليه، وإلا نختار أول لعبة في الكاتيجوري
       if (app.selectedGame == null &&
@@ -448,7 +448,7 @@ class _GamesPageState extends State<GamesPage> {
 
   Widget _buildCategoryPager() => GameCategoryStrip(
       app: app,
-      categories: app.categories,
+      categories: app.mainGames.keys.toList(),
       selected: _selectedCategory,
       onSelected: (category) {
         final games = app.mainGames[category] ?? const <String>[];

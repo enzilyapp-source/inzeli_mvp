@@ -18,7 +18,12 @@ class ApiResponse<T> {
   static ApiResponse<Map<String, dynamic>> fromHttp(http.Response res) {
     try {
       final m = jsonDecode(res.body) as Map<String, dynamic>;
-      final code = (m['code'] as String?)?.trim();
+      final rawCode = m['code'] ??
+          (m['message'] is String &&
+                  RegExp(r'^[A-Z][A-Z0-9_]+$').hasMatch(m['message'])
+              ? m['message']
+              : null);
+      final code = (rawCode as String?)?.trim();
       final rawMessage = (m['message'] ?? 'No message').toString();
       return ApiResponse(
         ok: m['ok'] == true,
@@ -38,6 +43,18 @@ class ApiResponse<T> {
 String _friendlyAuthMessage(String message, String? code) {
   final key = (code?.isNotEmpty ?? false) ? code! : message;
   switch (key) {
+    case 'SOCIAL_CONFIG_MISSING':
+      return 'الدخول بقوقل وأبل غير مفعّل حاليًا';
+    case 'SOCIAL_TOKEN_INVALID':
+      return 'تعذر التحقق من تسجيل الدخول. حاول مرة أخرى';
+    case 'SOCIAL_CHALLENGE_EXPIRED':
+      return 'انتهت محاولة الدخول. ابدأ من جديد';
+    case 'ACCOUNT_EXPIRED':
+      return 'انتهت مهلة توثيق الرقم. الحساب بانتظار الحذف النهائي';
+    case 'ACCOUNT_LINK_REQUIRED':
+      return 'ادخل إلى حسابك القديم أولًا ثم اربط طريقة الدخول من الإعدادات';
+    case 'IDENTITY_IN_USE':
+      return 'طريقة الدخول مرتبطة بحساب آخر';
     case 'USERNAME_REQUIRED':
       return 'اسم المستخدم مطلوب';
     case 'USERNAME_INVALID':
@@ -236,3 +253,56 @@ Future<ApiResponse<Map<String, dynamic>>> refreshAuthSession({
 }
 
 //api_auth.dart
+
+Future<ApiResponse<Map<String, dynamic>>> requestSocialChallenge(
+        String provider) =>
+    _post('/auth/social/challenge', {'provider': provider});
+Future<ApiResponse<Map<String, dynamic>>> socialSignIn(
+    {required String provider,
+    required String challengeId,
+    required String idToken,
+    String? authorizationCode,
+    String? username,
+    String? displayName,
+    bool acceptPhoneDeadline = false,
+    String? linkToken}) async {
+  final body = {
+    'provider': provider,
+    'challengeId': challengeId,
+    'idToken': idToken,
+    if (authorizationCode != null) 'authorizationCode': authorizationCode,
+    if (username != null) 'username': username,
+    if (displayName?.isNotEmpty ?? false) 'displayName': displayName,
+    'acceptPhoneDeadline': acceptPhoneDeadline
+  };
+  if (linkToken == null) return _post('/auth/social/login', body);
+  final res = await http.post(Uri.parse('$apiBase/auth/social/link'),
+      headers: {
+        'content-type': 'application/json',
+        'authorization': 'Bearer $linkToken'
+      },
+      body: jsonEncode(body));
+  return ApiResponse.fromHttp(res);
+}
+
+Future<ApiResponse<Map<String, dynamic>>> requestAccountPhoneOtp(
+    String token, String phone) async {
+  final res = await http.post(Uri.parse('$apiBase/auth/phone/request-otp'),
+      headers: {
+        'content-type': 'application/json',
+        'authorization': 'Bearer $token'
+      },
+      body: jsonEncode({'phone': phone}));
+  return ApiResponse.fromHttp(res);
+}
+
+Future<ApiResponse<Map<String, dynamic>>> verifyAccountPhoneOtp(
+    String token, String requestId, String code) async {
+  final res = await http.post(Uri.parse('$apiBase/auth/phone/verify-otp'),
+      headers: {
+        'content-type': 'application/json',
+        'authorization': 'Bearer $token'
+      },
+      body: jsonEncode({'requestId': requestId, 'code': code}));
+  return ApiResponse.fromHttp(res);
+}
