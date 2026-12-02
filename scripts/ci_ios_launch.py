@@ -40,4 +40,5 @@ for attempt in range(3):
     command = subprocess.check_output(['ps', '-p', str(pid), '-o', 'command='], text=True)
     assert 'Runner.app/Runner' in command, 'App exited or process identity changed'
     print(f'PASS: main.dart cold launch {attempt + 1}, alive after 10 seconds on iOS {version}')
-run('xcrun', 'simctl', 'io', udid, 'screenshot', '/tmp/enzily-ios-launch.png')
+# Foldable simulators expose more than one display; choose the primary display explicitly.
+run('xcrun', 'simctl', 'io', udid, 'screenshot', '--display=1', '/tmp/enzily-ios-launch.png')
