@@ -79,6 +79,18 @@ class _SignInPageState extends State<SignInPage> {
     _otp.clear();
   }
 
+  // Editing keeps the signup draft, but a new number must get its own challenge.
+  // Never reuse the previous request ID or OTP with changed identity fields.
+  void _backWithinRegistration() {
+    if (_busy || _isLogin) return;
+    FocusScope.of(context).unfocus();
+    if (_awaitingOtp) {
+      setState(_resetOtpState);
+    } else {
+      _toggleAuthMode();
+    }
+  }
+
   String _digitsOnly(String input) => input.replaceAll(RegExp(r'[^0-9]'), '');
 
   String _phoneForApi() {
@@ -139,6 +151,7 @@ class _SignInPageState extends State<SignInPage> {
         birthDate: _birthDate!.toIso8601String(),
         channel: _otpChannel,
       );
+      if (!mounted) return;
 
       if (!r.ok) {
         _msg(r.message, error: true);
@@ -162,6 +175,7 @@ class _SignInPageState extends State<SignInPage> {
         setState(() {
           _awaitingOtp = true;
           _otpRequestId = requestId;
+          _otp.clear();
           if (channel == 'sms' || channel == 'call' || channel == 'email') {
             _otpChannel = channel!;
           }
@@ -197,6 +211,7 @@ class _SignInPageState extends State<SignInPage> {
     setState(() => _busy = true);
     try {
       final r = await verifyRegisterOtp(requestId: _otpRequestId!, code: code);
+      if (!mounted) return;
       if (!r.ok) {
         if (r.code == 'USERNAME_TAKEN') setState(_resetOtpState);
         _msg(r.message, error: true);
@@ -272,10 +287,18 @@ class _SignInPageState extends State<SignInPage> {
 
   @override
   Widget build(BuildContext context) {
-    final lockIdentityFields = !_isLogin && _awaitingOtp;
+    final lockIdentityFields = !_isLogin && (_awaitingOtp || _busy);
 
-    return Scaffold(
+    final page = Scaffold(
       appBar: AppBar(
+        leading: !_isLogin
+            ? IconButton(
+                key: const ValueKey('signup-back'),
+                tooltip: 'رجوع',
+                onPressed: _busy ? null : _backWithinRegistration,
+                icon: const BackButtonIcon(),
+              )
+            : null,
         title: Text(_isLogin ? 'تسجيل دخول' : 'تسجيل حساب'),
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
@@ -453,9 +476,17 @@ class _SignInPageState extends State<SignInPage> {
                                 'تم إرسال رمز التحقق عبر ${_otpChannelLabel(_otpChannel)} إلى ${_otpChannel == 'email' ? _email.text.trim() : _phoneForApi()}',
                                 style: const TextStyle(color: Colors.white70),
                               ),
+                              TextButton.icon(
+                                key: const ValueKey('signup-edit-details'),
+                                onPressed:
+                                    _busy ? null : _backWithinRegistration,
+                                icon: const Icon(Icons.edit_outlined),
+                                label: const Text('تعديل الرقم أو البيانات'),
+                              ),
                               const SizedBox(height: 10),
                               TextFormField(
                                 controller: _otp,
+                                enabled: !_busy,
                                 decoration: const InputDecoration(
                                     labelText: 'رمز التحقق (OTP)'),
                                 keyboardType: TextInputType.number,
@@ -533,6 +564,13 @@ class _SignInPageState extends State<SignInPage> {
           },
         ),
       ),
+    );
+    return PopScope<void>(
+      canPop: _isLogin,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _backWithinRegistration();
+      },
+      child: page,
     );
   }
 }
