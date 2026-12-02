@@ -1,0 +1,72 @@
+name: Quality
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # 09:00 Asia/Kuwait (UTC+3). GitHub schedules may start late.
+    - cron: '0 6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  source:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.38.7'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: python3 scripts/check_ios_startup.py
+      - run: flutter analyze
+      - run: flutter test
+  ios-launch:
+    # Explicit SDK 27 runner: macos-latest can still use an older SDK.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.38.7'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: python3 scripts/ci_ios_launch.py
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: ios-launch-preview
+          path: /tmp/enzily-ios-launch.png
+          retention-days: 7
+  android-release-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.38.7'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Disposable CI signing (never a store release key)
+        run: python3 scripts/ci_android_signing.py
+      - run: flutter build apk --release --target lib/main.dart

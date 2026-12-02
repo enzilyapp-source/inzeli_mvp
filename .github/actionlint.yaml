@@ -1,0 +1,5 @@
+# This recently introduced hosted label is documented by actions/runner-images,
+# but is not yet included in actionlint v1.7.12's built-in labels.
+self-hosted-runner:
+  labels:
+    - xcode-27
